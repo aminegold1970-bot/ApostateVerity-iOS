@@ -173,38 +173,78 @@ jobs:
             echo "This licensing client cannot request a Personal seat; expecting a paid subscription seat."
           fi
 
+          # Normalize common secret-entry mistakes without ever printing the values.
+          EMAIL_CLEAN="$(printf '%s' "$UNITY_EMAIL" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/")"
+          PASS_CRLF="$(printf '%s' "$UNITY_PASSWORD" | tr -d '\r\n')"
+          PASS_TRIMMED="$(printf '%s' "$UNITY_PASSWORD" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/")"
+          EMAIL_NOTE="unchanged"
+          if [ "$EMAIL_CLEAN" != "$UNITY_EMAIL" ]; then
+            EMAIL_NOTE="normalized (whitespace, line breaks, or surrounding quotes removed)"
+          fi
+          PASS_NOTE="unchanged"
+          if [ "$PASS_CRLF" != "$UNITY_PASSWORD" ]; then
+            PASS_NOTE="line breaks removed"
+          elif [ "$PASS_TRIMMED" != "$PASS_CRLF" ]; then
+            PASS_NOTE="leading/trailing whitespace or surrounding quotes detected"
+          fi
+          if grep -qE '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' <<< "$EMAIL_CLEAN"; then
+            EMAIL_FORMAT="looks like an email address"
+          else
+            EMAIL_FORMAT="does not look like a plain email address"
+          fi
+          echo "UNITY_EMAIL: length=${#UNITY_EMAIL}, $EMAIL_NOTE, $EMAIL_FORMAT."
+          echo "UNITY_PASSWORD: length=${#UNITY_PASSWORD}, $PASS_NOTE."
+
           TRANSIENT_PATTERN='TimeoutPolicy did not complete|Access token is unavailable|entitlement groups and 0 free entitlements|License activation has failed|No valid Unity Editor license found|License is not active|ServiceUnavailable|timed out'
           NO_SEAT_PATTERN='No seat available|No license activation found for this computer|No ULF license found'
+          INVALID_PATTERN='Invalid Credential|143\.002|Unauthorized|invalid (username|password|credentials)'
           MAX_ATTEMPTS=4
           ACTIVATE_FAILED=1
-          for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
-            set +e
-            "$CLIENT" "${CLIENT_FLAGS[@]}" \
-              --username "$UNITY_EMAIL" \
-              --password "$UNITY_PASSWORD" > "$LOG" 2>&1
-            ACTIVATE_CODE=$?
-            set -e
-            cat "$LOG"
+          ACT_EMAIL="$EMAIL_CLEAN"
+          ACT_PASS="$PASS_CRLF"
+          for variant in 0 1; do
+            if [ "$variant" -eq 1 ]; then
+              if [ "$PASS_TRIMMED" = "$PASS_CRLF" ] || ! grep -qiE "$INVALID_PATTERN" "$LOG"; then
+                break
+              fi
+              echo "Retrying activation with trimmed/quotes-removed password formatting."
+              ACT_PASS="$PASS_TRIMMED"
+            fi
+            for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+              set +e
+              "$CLIENT" "${CLIENT_FLAGS[@]}" \
+                --username "$ACT_EMAIL" \
+                --password "$ACT_PASS" > "$LOG" 2>&1
+              ACTIVATE_CODE=$?
+              set -e
+              cat "$LOG"
 
-            if [ "$ACTIVATE_CODE" -eq 0 ] && ! grep -qiE "$NO_SEAT_PATTERN" "$LOG"; then
-              ACTIVATE_FAILED=0
+              if [ "$ACTIVATE_CODE" -eq 0 ] && ! grep -qiE "$NO_SEAT_PATTERN" "$LOG"; then
+                ACTIVATE_FAILED=0
+                break
+              fi
+              if grep -qiE "$NO_SEAT_PATTERN" "$LOG"; then
+                echo "::warning::Unity reports no available Personal seat for this account (attempt $attempt of $MAX_ATTEMPTS)."
+              fi
+              if grep -qiE "$INVALID_PATTERN" "$LOG"; then
+                break
+              fi
+              if [ "$attempt" -lt "$MAX_ATTEMPTS" ] && grep -qiE "$TRANSIENT_PATTERN" "$LOG"; then
+                DELAY=$((15 * (1 << (attempt - 1))))
+                echo "::warning::Unity activation hit a transient error (attempt $attempt of $MAX_ATTEMPTS); retrying in ${DELAY}s."
+                sleep "$DELAY"
+                continue
+              fi
+              break
+            done
+            if [ "$ACTIVATE_FAILED" -eq 0 ]; then
               break
             fi
-            if grep -qiE "$NO_SEAT_PATTERN" "$LOG"; then
-              echo "::warning::Unity reports no available Personal seat for this account (attempt $attempt of $MAX_ATTEMPTS)."
-            fi
-            if [ "$attempt" -lt "$MAX_ATTEMPTS" ] && grep -qiE "$TRANSIENT_PATTERN" "$LOG"; then
-              DELAY=$((15 * (1 << (attempt - 1))))
-              echo "::warning::Unity activation hit a transient error (attempt $attempt of $MAX_ATTEMPTS); retrying in ${DELAY}s."
-              sleep "$DELAY"
-              continue
-            fi
-            break
           done
 
           if [ "$ACTIVATE_FAILED" -ne 0 ]; then
-            if grep -qiE 'two.?factor|2fa|verification code|verify your|authenticator|unauthorized|invalid (username|password|credentials)' "$LOG"; then
-              echo "::error title=Unity activation rejected::Unity rejected the account credentials or requires 2FA/device verification. Use a CI account without 2FA and check UNITY_EMAIL/UNITY_PASSWORD."
+            if grep -qiE 'two.?factor|2fa|verification code|verify your|authenticator|unauthorized|invalid (username|password|credentials)|Invalid Credential|143\.002' "$LOG"; then
+              echo "::error title=Unity activation rejected::Unity rejected the account credentials (Invalid Credential). Re-enter UNITY_EMAIL and UNITY_PASSWORD with the email and password of a Unity ID account that signs in with email/password (not a Google/Apple/Facebook social login) and has 2FA disabled, or supply a UNITY_LICENSE .ulf secret. See UNITY_EMAIL/UNITY_PASSWORD diagnostics above."
             elif grep -qiE 'no (available )?seats|seat is not available|LICENSE_LIMIT|maximum number of' "$LOG"; then
               echo "::error title=Unity activation has no seat::No Personal seat is available for this account. Release stale seats at https://id.unity.com or re-run the job."
             else
