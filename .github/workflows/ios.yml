@@ -163,7 +163,7 @@ jobs:
             find "$EDITOR_ROOT" -maxdepth 6 -iname '*licens*' -print 2>/dev/null || true
             exit 1
           fi
-          echo "Using Unity licensing client: $CLIENT"
+          echo "Using Unity licensing client: $CLIENT ($("$CLIENT" --version 2>&1 | head -n 1 || true))"
 
           CLIENT_HELP="$("$CLIENT" --help 2>&1 || true)"
           CLIENT_FLAGS=(--activate-all)
@@ -192,8 +192,29 @@ jobs:
           else
             EMAIL_FORMAT="does not look like a plain email address"
           fi
-          echo "UNITY_EMAIL: length=${#UNITY_EMAIL}, $EMAIL_NOTE, $EMAIL_FORMAT."
-          echo "UNITY_PASSWORD: length=${#UNITY_PASSWORD}, $PASS_NOTE."
+          PASS_UPPER=no
+          PASS_LOWER=no
+          PASS_DIGIT=no
+          PASS_OTHER=no
+          PASS_SPACE=no
+          PASS_NONASCII=no
+          case "$PASS_CRLF" in *[A-Z]*) PASS_UPPER=yes ;; esac
+          case "$PASS_CRLF" in *[a-z]*) PASS_LOWER=yes ;; esac
+          case "$PASS_CRLF" in *[0-9]*) PASS_DIGIT=yes ;; esac
+          case "$PASS_CRLF" in *[!A-Za-z0-9]*) PASS_OTHER=yes ;; esac
+          case "$PASS_CRLF" in *[[:space:]]*) PASS_SPACE=yes ;; esac
+          if printf '%s' "$PASS_CRLF" | LC_ALL=C grep -q '[^ -~]'; then
+            PASS_NONASCII=yes
+          fi
+          if [ "$EMAIL_FORMAT" = "looks like an email address" ]; then
+            EMAIL_LOCAL="${EMAIL_CLEAN%@*}"
+            EMAIL_DOMAIN="${EMAIL_CLEAN#*@}"
+            MASKED_EMAIL="${EMAIL_LOCAL:0:2}***@${EMAIL_DOMAIN}"
+            echo "UNITY_EMAIL: $MASKED_EMAIL (length=${#UNITY_EMAIL}, $EMAIL_NOTE, $EMAIL_FORMAT)."
+          else
+            echo "UNITY_EMAIL: (hidden, length=${#UNITY_EMAIL}, $EMAIL_NOTE, $EMAIL_FORMAT)."
+          fi
+          echo "UNITY_PASSWORD: length=${#UNITY_PASSWORD}, $PASS_NOTE. Classes: uppercase=$PASS_UPPER lowercase=$PASS_LOWER digits=$PASS_DIGIT symbols=$PASS_OTHER spaces=$PASS_SPACE non-ascii=$PASS_NONASCII."
 
           TRANSIENT_PATTERN='TimeoutPolicy did not complete|Access token is unavailable|entitlement groups and 0 free entitlements|License activation has failed|No valid Unity Editor license found|License is not active|ServiceUnavailable|timed out'
           NO_SEAT_PATTERN='No seat available|No license activation found for this computer|No ULF license found'
@@ -244,7 +265,7 @@ jobs:
 
           if [ "$ACTIVATE_FAILED" -ne 0 ]; then
             if grep -qiE 'two.?factor|2fa|verification code|verify your|authenticator|unauthorized|invalid (username|password|credentials)|Invalid Credential|143\.002' "$LOG"; then
-              echo "::error title=Unity activation rejected::Unity rejected the account credentials (Invalid Credential). Re-enter UNITY_EMAIL and UNITY_PASSWORD with the email and password of a Unity ID account that signs in with email/password (not a Google/Apple/Facebook social login) and has 2FA disabled, or supply a UNITY_LICENSE .ulf secret. See UNITY_EMAIL/UNITY_PASSWORD diagnostics above."
+              echo "::error title=Unity activation rejected::Unity rejected the credentials for ${MASKED_EMAIL:-the configured UNITY_EMAIL} (Invalid Credential 143.002). Verify the Unity ID email/password at https://id.unity.com (if the account was created with Google/Apple/Microsoft, set a password at https://id.unity.com/en/password/new; accounts with 2FA or social-only sign-in cannot use password activation). Then re-enter UNITY_EMAIL and UNITY_PASSWORD. Alternatively add a UNITY_LICENSE .ulf secret."
             elif grep -qiE 'no (available )?seats|seat is not available|LICENSE_LIMIT|maximum number of' "$LOG"; then
               echo "::error title=Unity activation has no seat::No Personal seat is available for this account. Release stale seats at https://id.unity.com or re-run the job."
             else
