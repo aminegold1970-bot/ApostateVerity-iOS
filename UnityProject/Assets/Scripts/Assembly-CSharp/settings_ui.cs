@@ -67,12 +67,19 @@ public class settings_ui : MonoBehaviour
 	private void Start()
 	{
 		su = this;
-		EventSystem.current.SetSelectedGameObject(default_select);
-		select_mark.gameObject.SetActive(value: true);
-		select_mark.anchoredPosition = default_select.GetComponent<RectTransform>().anchoredPosition;
+		if (EventSystem.current != null && default_select != null)
+		{
+			EventSystem.current.SetSelectedGameObject(default_select);
+		}
+		if (select_mark != null && default_select != null)
+		{
+			select_mark.gameObject.SetActive(value: true);
+			select_mark.anchoredPosition = default_select.GetComponent<RectTransform>().anchoredPosition;
+		}
 		get_setting_data_ready();
 		setting_data_show = setting_data_set;
 		refresh_setting_bar();
+		ApplyMobileLayout();
 	}
 
 	public void get_setting_data_ready()
@@ -126,14 +133,24 @@ public class settings_ui : MonoBehaviour
 
 	public void OnEnable()
 	{
-		EventSystem.current.SetSelectedGameObject(default_select);
-		select_mark.gameObject.SetActive(value: true);
-		select_mark.anchoredPosition = default_select.GetComponent<RectTransform>().anchoredPosition;
+		if (EventSystem.current != null && default_select != null)
+		{
+			EventSystem.current.SetSelectedGameObject(default_select);
+		}
+		if (select_mark != null && default_select != null)
+		{
+			select_mark.gameObject.SetActive(value: true);
+			select_mark.anchoredPosition = default_select.GetComponent<RectTransform>().anchoredPosition;
+		}
 		refresh_setting_bar();
 	}
 
 	private void Update()
 	{
+		if (Application.isMobilePlatform)
+		{
+			return;
+		}
 		horizontal = Input.GetAxis("Horizontal");
 		if (Mathf.Abs(horizontal) > 0.5f)
 		{
@@ -176,6 +193,10 @@ public class settings_ui : MonoBehaviour
 
 	public void horizontal_value_add(int addv)
 	{
+		if (EventSystem.current == null)
+		{
+			return;
+		}
 		if (EventSystem.current.currentSelectedGameObject == button_gamma)
 		{
 			setting_data_set.gamma += addv * 2;
@@ -345,6 +366,10 @@ public class settings_ui : MonoBehaviour
 
 	public void set_resolution()
 	{
+		if (Application.isMobilePlatform)
+		{
+			return;
+		}
 		if (Application.platform != RuntimePlatform.WebGLPlayer)
 		{
 			if (setting_data_set.resolution == 0)
@@ -390,6 +415,10 @@ public class settings_ui : MonoBehaviour
 
 	public void set_fullscreen()
 	{
+		if (Application.isMobilePlatform)
+		{
+			return;
+		}
 		if (Application.platform != RuntimePlatform.WebGLPlayer)
 		{
 			if (setting_data_set.fullscreen == 1)
@@ -442,6 +471,10 @@ public class settings_ui : MonoBehaviour
 
 	public void set_vsync()
 	{
+		if (Application.isMobilePlatform)
+		{
+			return;
+		}
 		QualitySettings.vSyncCount = ((setting_data_set.vsync == 0) ? 1 : 0);
 	}
 
@@ -522,9 +555,185 @@ public class settings_ui : MonoBehaviour
 
 	public void ui_control_rebind()
 	{
+		if (Application.isMobilePlatform)
+		{
+			return;
+		}
 		base.gameObject.SetActive(value: false);
 		audio_manager.am.play_audio_ui("click");
-		control_bar.SetActive(value: true);
-		EventSystem.current.SetSelectedGameObject(control_default_select);
+		if (control_bar != null)
+		{
+			control_bar.SetActive(value: true);
+		}
+		if (EventSystem.current != null && control_default_select != null)
+		{
+			EventSystem.current.SetSelectedGameObject(control_default_select);
+		}
+	}
+
+	private bool mobile_layout_applied;
+
+	public void select_mobile_row(GameObject row)
+	{
+		if (row == null)
+		{
+			return;
+		}
+		if (EventSystem.current != null)
+		{
+			EventSystem.current.SetSelectedGameObject(row);
+		}
+		if (select_mark != null)
+		{
+			RectTransform rowRect = row.GetComponent<RectTransform>();
+			if (rowRect != null)
+			{
+				select_mark.anchoredPosition = rowRect.anchoredPosition;
+			}
+		}
+	}
+
+	private void ApplyMobileLayout()
+	{
+		if (!Application.isMobilePlatform || mobile_layout_applied)
+		{
+			return;
+		}
+		Transform menu = FindSettingsMenu();
+		if (menu == null)
+		{
+			Debug.LogWarning("[ApostateVerity] Could not find the settings menu for mobile layout.");
+			return;
+		}
+		HideRow(menu, "button_resolution");
+		HideRow(menu, "button_fullscreen");
+		HideRow(menu, "button_vsync");
+		HideRow(menu, "button_control");
+
+		GameObject firstVisible = null;
+		int visibleIndex = 0;
+		foreach (Transform child in menu)
+		{
+			if (!child.name.StartsWith("button_") || !child.gameObject.activeSelf)
+			{
+				continue;
+			}
+			RectTransform rect = child as RectTransform;
+			if (rect != null)
+			{
+				Vector2 position = rect.anchoredPosition;
+				position.y = -23f - 48f * visibleIndex;
+				rect.anchoredPosition = position;
+			}
+			if (firstVisible == null)
+			{
+				firstVisible = child.gameObject;
+			}
+			visibleIndex++;
+		}
+		if (firstVisible != null)
+		{
+			select_mobile_row(firstVisible);
+		}
+		SetupValueRow(button_gamma);
+		SetupValueRow(button_music);
+		SetupValueRow(button_soundfx);
+		SetupValueRow(button_voice);
+		mobile_layout_applied = true;
+	}
+
+	private Transform FindSettingsMenu()
+	{
+		Transform direct = base.transform.Find("bar/menu");
+		if (direct != null)
+		{
+			return direct;
+		}
+		Transform[] all = base.transform.GetComponentsInChildren<Transform>(includeInactive: true);
+		for (int i = 0; i < all.Length; i++)
+		{
+			if (all[i].name == "menu" && all[i].parent != null && all[i].parent.name == "bar")
+			{
+				return all[i];
+			}
+		}
+		return null;
+	}
+
+	private static void HideRow(Transform menu, string name)
+	{
+		Transform row = menu.Find(name);
+		if (row != null)
+		{
+			row.gameObject.SetActive(value: false);
+		}
+	}
+
+	private void SetupValueRow(GameObject row)
+	{
+		if (row == null)
+		{
+			return;
+		}
+		Transform valueBox = null;
+		foreach (Transform child in row.transform)
+		{
+			int imageCount = 0;
+			bool hasText = false;
+			foreach (Transform sub in child)
+			{
+				if (sub.GetComponent<Image>() != null)
+				{
+					imageCount++;
+				}
+				if (sub.GetComponent<Text>() != null)
+				{
+					hasText = true;
+				}
+			}
+			if (imageCount >= 2 && hasText)
+			{
+				valueBox = child;
+				break;
+			}
+		}
+		if (valueBox == null)
+		{
+			Debug.LogWarning("[ApostateVerity] Could not find touch controls for settings row " + row.name + ".");
+			return;
+		}
+		AddAdjuster(valueBox, row, -1, 0f);
+		AddAdjuster(valueBox, row, 1, 0.5f);
+	}
+
+	private void AddAdjuster(Transform valueBox, GameObject row, int delta, float anchorMinX)
+	{
+		string zoneName = ((delta < 0) ? "MobileDecrease" : "MobileIncrease");
+		Transform existing = valueBox.Find(zoneName);
+		GameObject zoneObject;
+		if (existing != null)
+		{
+			zoneObject = existing.gameObject;
+		}
+		else
+		{
+			zoneObject = new GameObject(zoneName, typeof(RectTransform), typeof(Image));
+			zoneObject.transform.SetParent(valueBox, false);
+		}
+		RectTransform rect = zoneObject.GetComponent<RectTransform>();
+		rect.anchorMin = new Vector2(anchorMinX, 0f);
+		rect.anchorMax = new Vector2(anchorMinX + 0.5f, 1f);
+		rect.offsetMin = Vector2.zero;
+		rect.offsetMax = Vector2.zero;
+		Image image = zoneObject.GetComponent<Image>();
+		image.color = new Color(1f, 1f, 1f, 0f);
+		image.raycastTarget = true;
+		image.alphaHitTestMinimumThreshold = 0f;
+		MobileSettingsRowButton button = zoneObject.GetComponent<MobileSettingsRowButton>();
+		if (button == null)
+		{
+			button = zoneObject.AddComponent<MobileSettingsRowButton>();
+		}
+		button.Configure(this, row, delta);
 	}
 }
