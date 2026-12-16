@@ -56,16 +56,18 @@ jobs:
           sudo mkdir -p "/Applications/Unity/Hub/Editor"
           sudo chown -R "$(id -un):$(id -gn)" "/Applications/Unity/Hub/Editor"
 
-      - name: Cache Unity editor and CLI
-        uses: actions/cache@v4
+      - name: Restore Unity editor and CLI cache
+        id: unity-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             /Applications/Unity/Hub/Editor/${{ env.UNITY_VERSION }}
             ~/.unity
           key: Unity-${{ env.UNITY_VERSION }}-iOS-${{ runner.arch }}-v1
 
-      - name: Cache Unity project Library
-        uses: actions/cache@v4
+      - name: Restore Unity project Library cache
+        id: library-cache
+        uses: actions/cache/restore@v4
         with:
           path: UnityProject/Library
           key: Library-iOS-${{ hashFiles('UnityProject/Assets/**', 'UnityProject/Packages/**', 'UnityProject/ProjectSettings/**') }}
@@ -82,6 +84,7 @@ jobs:
           echo "Unity credentials are present."
 
       - name: Install Unity editor with iOS module
+        id: install
         run: |
           set -euo pipefail
           EDITOR="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity"
@@ -422,6 +425,22 @@ jobs:
             ${{ runner.temp }}/ApostateVerity-dSYMs.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Save Unity project Library cache
+        if: always() && steps.unity.outcome != 'skipped' && steps.library-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: UnityProject/Library
+          key: ${{ steps.library-cache.outputs.cache-primary-key }}
+
+      - name: Save Unity editor and CLI cache
+        if: always() && steps.install.outcome == 'success' && steps.unity-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /Applications/Unity/Hub/Editor/${{ env.UNITY_VERSION }}
+            ~/.unity
+          key: ${{ steps.unity-cache.outputs.cache-primary-key }}
 
       - name: Return Unity license seat
         if: always()
