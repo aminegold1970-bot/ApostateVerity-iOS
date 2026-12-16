@@ -1,0 +1,61 @@
+# Unity generated folders
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+[Ee]xportedObj/
+[Pp]rojectSettings/ProjectSettings.asset.bak
+
+# IDE / generated project files
+.vs/
+.idea/
+.vscode/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Build outputs
+Artifacts/
+Payload/
+build/
+builds/
+*.apk
+*.aab
+*.ipa
+*.app
+*.xcarchive
+*.xcodeproj
+*.xcworkspace
+UnityProject/Builds/
+
+# Crash reports / local SDK data
+sysinfo.txt
+crashlytics-build.properties
+*.keystore
+*.mobileprovision
+*.p12
+*.cer
+*.pem
+
+# Local reference material (original Windows managed assemblies)
+Reference/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

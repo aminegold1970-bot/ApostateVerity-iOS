@@ -1,0 +1,240 @@
+// Reconstructed from the shipped ApostateVerity build (Shader Graphs/baseshader).
+// URP 14.0.12 unlit surface shader used by SpriteRenderer, MeshRenderer and the
+// game's InstancedGridRenderer GPU batching system. Per-instance _Color is fed by
+// MaterialPropertyBlock.SetVectorArray in InstancedGridRenderer.RenderBatches().
+Shader "Shader Graphs/baseshader"
+{
+    Properties
+    {
+        [MainColor] _Color ("Color", Color) = (1,1,1,1)
+        [MainTexture][NoScaleOffset] _BaseMap ("BaseMap", 2D) = "white" {}
+        [NoScaleOffset] _EmissionMap ("EmissionMap", 2D) = "white" {}
+        [HDR] _EmissionColor ("EmissionColor", Color) = (0,0,0,0)
+        _DamagePow ("DamagePow", Range(0, 1)) = 0
+        [HDR] _DamageColor ("DamageColor", Color) = (0,0,0,0)
+        _AlphaClipThreshold ("AlphaClipThreshold", Float) = 0.75
+        _NearColor ("NearColor", Color) = (0,0,0,0)
+        _FarColor ("FarColor", Color) = (1,1,1,0)
+        _ColorDistance ("ColorDistance", Range(0, 12)) = 6
+        _StartDistance ("StartDistance", Range(-15, 15)) = 1
+        _TilingXZ ("TilingXZ", Vector) = (1,1,0,0)
+        [HideInInspector] _QueueOffset ("_QueueOffset", Float) = 0
+        [HideInInspector] _QueueControl ("_QueueControl", Float) = -1
+        [HideInInspector][NoScaleOffset] unity_Lightmaps ("unity_Lightmaps", 2DArray) = "" {}
+        [HideInInspector][NoScaleOffset] unity_LightmapsInd ("unity_LightmapsInd", 2DArray) = "" {}
+        [HideInInspector][NoScaleOffset] unity_ShadowMasks ("unity_ShadowMasks", 2DArray) = "" {}
+    }
+
+    SubShader
+    {
+        Tags
+        {
+            "RenderType" = "Opaque"
+            "RenderPipeline" = "UniversalPipeline"
+            "Queue" = "Geometry"
+            "IgnoreProjector" = "True"
+        }
+        LOD 200
+
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+        TEXTURE2D(_BaseMap);
+        SAMPLER(sampler_BaseMap);
+        TEXTURE2D(_EmissionMap);
+        SAMPLER(sampler_EmissionMap);
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _EmissionColor;
+            float4 _DamageColor;
+            float4 _NearColor;
+            float4 _FarColor;
+            float4 _TilingXZ;
+            float _DamagePow;
+            float _AlphaClipThreshold;
+            float _ColorDistance;
+            float _StartDistance;
+            float _QueueOffset;
+            float _QueueControl;
+        CBUFFER_END
+
+        UNITY_INSTANCING_BUFFER_START(Props)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _Color)
+        UNITY_INSTANCING_BUFFER_END(Props)
+
+        struct Attributes
+        {
+            float4 positionOS : POSITION;
+            float3 normalOS : NORMAL;
+            float2 uv : TEXCOORD0;
+            UNITY_VERTEX_INPUT_INSTANCE_ID
+        };
+
+        struct Varyings
+        {
+            float4 positionCS : SV_POSITION;
+            float2 uv : TEXCOORD0;
+            float3 positionWS : TEXCOORD1;
+            UNITY_VERTEX_INPUT_INSTANCE_ID
+        };
+
+        Varyings Vert(Attributes input)
+        {
+            Varyings output = (Varyings)0;
+            UNITY_SETUP_INSTANCE_ID(input);
+            UNITY_TRANSFER_INSTANCE_ID(input, output);
+
+            VertexPositionInputs positionInputs = GetVertexPositionInputs(input.positionOS.xyz);
+            output.positionCS = positionInputs.positionCS;
+            output.positionWS = positionInputs.positionWS;
+            output.uv = input.uv * _TilingXZ.xy;
+            return output;
+        }
+
+        half4 Frag(Varyings input) : SV_Target
+        {
+            UNITY_SETUP_INSTANCE_ID(input);
+
+            float4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
+            float4 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _Color);
+            float3 emission = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, input.uv).rgb * _EmissionColor.rgb;
+            float3 color = baseMap.rgb * tint.rgb + emission;
+
+            // Hit flash. damage_text/state machine drives _DamagePow through material.SetFloat.
+            color = lerp(color, _DamageColor.rgb, saturate(_DamagePow));
+
+            // Distance tint. Shades shipped with both colours at alpha 0, i.e. disabled;
+            // keeping the blend honours the serialized data without altering the look.
+            float distanceToCamera = distance(GetCameraPositionWS(), input.positionWS);
+            float distanceT = saturate((distanceToCamera - _StartDistance) / max(_ColorDistance, 1e-4));
+            float distanceBlend = lerp(_NearColor.a, _FarColor.a, distanceT);
+            color = lerp(color, lerp(_NearColor.rgb, _FarColor.rgb, distanceT), distanceBlend);
+
+            float alpha = baseMap.a * tint.a;
+            clip(alpha - _AlphaClipThreshold);
+
+            return half4(color, 1.0);
+        }
+        ENDHLSL
+
+        Pass
+        {
+            Name "Unlit"
+            Tags { "LightMode" = "UniversalForward" }
+
+            ZWrite On
+            ZTest LEqual
+            Cull Off
+            Blend Off
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_instancing
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex ShadowVert
+            #pragma fragment ShadowFrag
+            #pragma multi_compile_instancing
+
+            float3 _LightDirection;
+
+            struct ShadowVaryings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            ShadowVaryings ShadowVert(Attributes input)
+            {
+                ShadowVaryings output = (ShadowVaryings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+
+                float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+                float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
+                float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, _LightDirection));
+            #if UNITY_REVERSED_Z
+                positionCS.z = min(positionCS.z, UNITY_NEAR_CLIP_VALUE);
+            #else
+                positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE);
+            #endif
+                output.positionCS = positionCS;
+                output.uv = input.uv * _TilingXZ.xy;
+                return output;
+            }
+
+            half4 ShadowFrag(ShadowVaryings input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                float alpha = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).a
+                            * UNITY_ACCESS_INSTANCED_PROP(Props, _Color).a;
+                clip(alpha - _AlphaClipThreshold);
+                return 0;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma target 3.0
+            #pragma vertex DepthVert
+            #pragma fragment DepthFrag
+            #pragma multi_compile_instancing
+
+            struct DepthVaryings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            DepthVaryings DepthVert(Attributes input)
+            {
+                DepthVaryings output = (DepthVaryings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+                output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                output.uv = input.uv * _TilingXZ.xy;
+                return output;
+            }
+
+            half4 DepthFrag(DepthVaryings input) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(input);
+                float alpha = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).a
+                            * UNITY_ACCESS_INSTANCED_PROP(Props, _Color).a;
+                clip(alpha - _AlphaClipThreshold);
+                return 0;
+            }
+            ENDHLSL
+        }
+    }
+
+    Fallback "Hidden/Universal Render Pipeline/FallbackError"
+}

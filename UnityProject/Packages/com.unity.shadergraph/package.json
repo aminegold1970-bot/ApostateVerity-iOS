@@ -1,0 +1,7 @@
+{
+  "name": "com.unity.shadergraph",
+  "version": "14.0.12",
+  "displayName": "Shader Graph (Shader Includes)",
+  "unity": "2022.3",
+  "description": "Shader include library extracted from the Unity package for the ApostateVerity iOS reconstruction."
+}
