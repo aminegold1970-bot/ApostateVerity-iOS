@@ -105,7 +105,7 @@ A push to `main` also triggers the workflow.
   -bundleId com.kitdagames.apostateverity \
   -bundleVersion 0.1.10 \
   -buildNumber 1 \
-  -targetOs 13.0
+  -targetOs 15.0
 ```
 
 Then archive the generated project:
@@ -157,7 +157,7 @@ This is not configured yet. The unsigned artifact is the supported output.
 | Bundle identifier | `com.kitdagames.apostateverity` | workflow input `bundle_id`, `-bundleId`, or `IOS_BUNDLE_ID` |
 | Marketing version | `0.1.10` | workflow input `version`, `-bundleVersion`, or `IOS_BUNDLE_VERSION` |
 | Build number | `1` | workflow input `build_number`, `-buildNumber`, or `IOS_BUILD_NUMBER` |
-| Minimum iOS | `13.0` | workflow env `IOS_TARGET_OS` or `-targetOs` |
+| Minimum iOS | `15.0` | workflow env `IOS_TARGET_OS` or `-targetOs` |
 
 The build script also enforces IL2CPP, ARM64, Release, low managed stripping, Metal, landscape orientation, hidden status bar, and full-screen iPad.
 

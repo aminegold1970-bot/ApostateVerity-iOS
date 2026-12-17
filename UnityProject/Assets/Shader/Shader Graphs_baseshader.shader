@@ -129,7 +129,7 @@ Shader "Shader Graphs/baseshader"
         Pass
         {
             Name "Unlit"
-            Tags { "LightMode" = "UniversalForward" }
+            Tags { "LightMode" = "UniversalForwardOnly" }
 
             ZWrite On
             ZTest LEqual

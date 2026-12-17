@@ -54,7 +54,7 @@ jobs:
       IOS_BUNDLE_ID: ${{ inputs.bundle_id || 'com.kitdagames.apostateverity' }}
       IOS_BUNDLE_VERSION: ${{ inputs.version || '0.1.10' }}
       IOS_BUILD_NUMBER: ${{ inputs.build_number || '1' }}
-      IOS_TARGET_OS: "13.0"
+      IOS_TARGET_OS: "15.0"
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
       UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
       UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
