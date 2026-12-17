@@ -315,25 +315,52 @@ jobs:
 
       - name: Unity import project and compile scripts
         id: unity-import
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           UNITY="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity"
           LOG="$RUNNER_TEMP/unity-import.log"
-          echo "Importing Unity project and compiling scripts (log: $LOG)"
-          "$UNITY" \
-            -batchmode \
-            -nographics \
-            -quit \
-            -accept-apiupdate \
-            -logFile "$LOG" \
-            -buildTarget iOS \
-            -projectPath "$GITHUB_WORKSPACE/UnityProject" &
+          echo "::notice title=Unity import::Importing project and compiling scripts on $RUNNER_LABEL (log: $LOG)"
+          UNITY_ARGS=(
+            -batchmode
+            -quit
+            -accept-apiupdate
+            -logFile "$LOG"
+            -buildTarget iOS
+            -projectPath "$GITHUB_WORKSPACE/UnityProject"
+          )
+          # Unity's asset import worker can deadlock under -nographics on x86_64 macOS runners.
+          if [ "$(uname -m)" != "x86_64" ]; then
+            UNITY_ARGS+=(-nographics)
+          fi
+          "$UNITY" "${UNITY_ARGS[@]}" &
           PID=$!
           (
+            sampled=0
             while kill -0 "$PID" 2>/dev/null; do
-              sleep 20
-              echo "--- $(date -u +%H:%M:%S) still importing; recent Unity log:"
-              grep -aE 'Start importing|Compiling shader|finished in|Compiling script|error|Error|Exception' "$LOG" 2>/dev/null | tail -n 3 | sed 's/^/    /' || true
+              sleep 15
+              STAMP=$(date -u +%H:%M:%S)
+              AGE=0
+              if [ -f "$LOG" ]; then
+                AGE=$(( $(date +%s) - $(stat -f %m "$LOG" 2>/dev/null || echo 0) ))
+                echo "--- $STAMP still importing (log idle ${AGE}s); last log lines:"
+                tail -n 3 "$LOG" 2>/dev/null | sed 's/^/    /' || true
+                if [ "$AGE" -ge 90 ] && [ "$sampled" -eq 0 ]; then
+                  sampled=1
+                  echo "--- $STAMP no log progress for ${AGE}s; process snapshot:"
+                  ps -axo pid,ppid,%cpu,etime,command 2>/dev/null | grep -Ei 'Unity|bee_backend|netcorerun|dotnet|il2cpp' | grep -v grep | head -n 12 | sed 's/^/    /' || true
+                  sample "$PID" 2 -file "$RUNNER_TEMP/unity-sample.txt" >/dev/null 2>&1 || true
+                fi
+              else
+                echo "--- $STAMP still importing; Unity log not created yet"
+              fi
+              if [ "$AGE" -ge 420 ]; then
+                echo "::error title=Unity import stalled::No Unity log progress for ${AGE}s; stopping hung Unity process $PID."
+                kill -TERM "$PID" 2>/dev/null || true
+                sleep 3
+                kill -KILL "$PID" 2>/dev/null || true
+                exit 124
+              fi
             done
           ) &
           HB=$!
@@ -346,10 +373,11 @@ jobs:
             tail -n 120 "$LOG" || true
             exit "$CODE"
           fi
-          echo "Unity project import and script compilation completed."
+          echo "::notice title=Unity import complete::Project imported and scripts compiled; starting iOS player build."
 
       - name: Unity build iOS player (IL2CPP + shaders)
         id: unity
+        timeout-minutes: 35
         run: |
           set -euo pipefail
           UNITY="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity"
@@ -357,28 +385,46 @@ jobs:
           LOG="$RUNNER_TEMP/unity-build.log"
           rm -rf "$OUT"
           mkdir -p "$OUT"
-          echo "Building iOS player with IL2CPP and stripped Metal shader variants (log: $LOG)"
-          "$UNITY" \
-            -batchmode \
-            -nographics \
-            -quit \
-            -accept-apiupdate \
-            -logFile "$LOG" \
-            -buildTarget iOS \
-            -projectPath "$GITHUB_WORKSPACE/UnityProject" \
-            -executeMethod iOSBuild.Build \
-            -buildPath "$OUT" \
-            -customBuildPath "$OUT" \
-            -bundleId "$IOS_BUNDLE_ID" \
-            -bundleVersion "$IOS_BUNDLE_VERSION" \
-            -buildNumber "$IOS_BUILD_NUMBER" \
-            -targetOs "$IOS_TARGET_OS" &
+          echo "::notice title=Unity build::Building iOS player with IL2CPP and stripped Metal shader variants on $RUNNER_LABEL (log: $LOG)"
+          UNITY_ARGS=(
+            -batchmode
+            -quit
+            -accept-apiupdate
+            -logFile "$LOG"
+            -buildTarget iOS
+            -projectPath "$GITHUB_WORKSPACE/UnityProject"
+            -executeMethod iOSBuild.Build
+            -buildPath "$OUT"
+            -customBuildPath "$OUT"
+            -bundleId "$IOS_BUNDLE_ID"
+            -bundleVersion "$IOS_BUNDLE_VERSION"
+            -buildNumber "$IOS_BUILD_NUMBER"
+            -targetOs "$IOS_TARGET_OS"
+          )
+          if [ "$(uname -m)" != "x86_64" ]; then
+            UNITY_ARGS+=(-nographics)
+          fi
+          "$UNITY" "${UNITY_ARGS[@]}" &
           PID=$!
           (
             while kill -0 "$PID" 2>/dev/null; do
-              sleep 20
-              echo "--- $(date -u +%H:%M:%S) still building; recent Unity log:"
-              grep -aE 'Compiling shader|finished in|ShaderVariantStripper|IL2CPP|il2cpp|BuildPlayer|Exported|building|error|Error|Exception' "$LOG" 2>/dev/null | tail -n 3 | sed 's/^/    /' || true
+              sleep 15
+              STAMP=$(date -u +%H:%M:%S)
+              AGE=0
+              if [ -f "$LOG" ]; then
+                AGE=$(( $(date +%s) - $(stat -f %m "$LOG" 2>/dev/null || echo 0) ))
+                echo "--- $STAMP still building (log idle ${AGE}s); last log lines:"
+                tail -n 3 "$LOG" 2>/dev/null | sed 's/^/    /' || true
+                if [ "$AGE" -ge 720 ]; then
+                  echo "::error title=Unity build stalled::No Unity log progress for ${AGE}s; stopping hung Unity process $PID."
+                  kill -TERM "$PID" 2>/dev/null || true
+                  sleep 3
+                  kill -KILL "$PID" 2>/dev/null || true
+                  exit 124
+                fi
+              else
+                echo "--- $STAMP still building; Unity log not created yet"
+              fi
             done
           ) &
           HB=$!
@@ -399,7 +445,7 @@ jobs:
             exit 1
           fi
           echo "xcode_dir=$OUT" >> "$GITHUB_OUTPUT"
-          echo "Exported Xcode project at $OUT/Unity-iPhone.xcodeproj"
+          echo "::notice title=Unity build complete::Exported Xcode project to $OUT"
 
       - name: Replace generated app icons
         run: |
@@ -503,6 +549,17 @@ jobs:
             ${{ runner.temp }}/ApostateVerity-dSYMs.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload Unity diagnostics logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-diagnostics-logs-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/unity-*.log
+            ${{ runner.temp }}/unity-sample.txt
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Save Unity project Library cache
         if: success() && steps.unity.outcome == 'success' && steps.library-cache.outputs.cache-hit != 'true'
