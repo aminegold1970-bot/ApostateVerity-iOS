@@ -16,14 +16,22 @@ on:
         required: false
         default: "1"
       runner:
-        description: Runner label (macos-15-intel default, macos-15, macos-26, macos-latest)
+        description: "macOS runner: macos-15-intel (macOS 15 Intel), macos-15 (macOS 15 ARM), macos-26-intel (macOS 26 Intel), macos-26 (macOS 26 ARM), macos-latest (macOS 26 ARM)"
         required: false
+        type: choice
         default: macos-15-intel
+        options:
+          - macos-15-intel
+          - macos-15
+          - macos-26-intel
+          - macos-26
+          - macos-latest
   push:
     branches: [main]
     paths-ignore:
       - "**.md"
       - "iOS/generate-icons.ps1"
+      - ".github/workflows/**"
 
 permissions:
   contents: read
