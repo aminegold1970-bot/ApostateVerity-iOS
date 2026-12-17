@@ -21,6 +21,8 @@ public class MobileControls : MonoBehaviour
 
 	private GameObject editButtonsPauseMenu;
 
+	private in_game_ui interactPromptOwner;
+
 	private MobileJoystick joystick;
 
 	private int lastScreenWidth;
@@ -78,6 +80,7 @@ public class MobileControls : MonoBehaviour
 			MobileLayoutEditor.Instance.Cancel();
 		}
 		editButtonsPauseMenu = null;
+		interactPromptOwner = null;
 		MobileInput.ResetAll();
 		UpdateSafeArea(force: true);
 		titleStylePending = scene.name == "title";
@@ -96,6 +99,7 @@ public class MobileControls : MonoBehaviour
 		if (sceneName != "title" && sceneName != "loading")
 		{
 			EnsureEditButtonsButton();
+			EnsureInteractPrompts();
 		}
 
 		bool showGameplay = false;
@@ -389,6 +393,93 @@ public class MobileControls : MonoBehaviour
 			}
 		}
 		editButtonsPauseMenu = pauseMenu;
+	}
+
+	/// <summary>
+	/// Makes the in-world interaction prompts (Save / Pick up / Talk / Enter)
+	/// tappable on touch screens. Tapping a prompt queues the same Interact
+	/// action as the USE button.
+	/// </summary>
+	private void EnsureInteractPrompts()
+	{
+		in_game_ui ui = in_game_ui.igu;
+		if (ui == null || ui == interactPromptOwner)
+		{
+			return;
+		}
+		interactPromptOwner = ui;
+		HookInteractPrompt(ui.infobar_pickup);
+		HookInteractPrompt(ui.infobar_save);
+		HookInteractPrompt(ui.infobar_talk);
+		HookInteractPrompt(ui.infobar_enter);
+	}
+
+	private void HookInteractPrompt(GameObject prompt)
+	{
+		if (prompt == null)
+		{
+			return;
+		}
+		Image image = prompt.GetComponent<Image>();
+		if (image == null)
+		{
+			image = prompt.AddComponent<Image>();
+			image.color = new Color(0f, 0f, 0f, 0f);
+		}
+		image.raycastTarget = true;
+
+		RectTransform promptRect = prompt.GetComponent<RectTransform>();
+		RectTransform hitRect = NewRect("TouchHit", prompt.transform);
+		hitRect.SetAsFirstSibling();
+		hitRect.anchorMin = new Vector2(0.5f, 0.5f);
+		hitRect.anchorMax = new Vector2(0.5f, 0.5f);
+		hitRect.pivot = new Vector2(0.5f, 0.5f);
+		hitRect.anchoredPosition = Vector2.zero;
+		Vector2 size = promptRect != null ? promptRect.sizeDelta : new Vector2(170f, 30f);
+		hitRect.sizeDelta = new Vector2(Mathf.Max(size.x + 80f, 240f), Mathf.Max(size.y + 50f, 86f));
+		Image hitImage = hitRect.gameObject.AddComponent<Image>();
+		hitImage.color = new Color(0f, 0f, 0f, 0f);
+		hitImage.raycastTarget = true;
+
+		Button button = prompt.GetComponent<Button>();
+		if (button == null)
+		{
+			button = prompt.AddComponent<Button>();
+		}
+		button.targetGraphic = image;
+		button.transition = Selectable.Transition.ColorTint;
+		ColorBlock colors = button.colors;
+		colors.normalColor = Color.white;
+		colors.highlightedColor = Color.white;
+		colors.pressedColor = new Color(0.76f, 0.74f, 0.7f, 1f);
+		colors.selectedColor = Color.white;
+		colors.disabledColor = Color.white;
+		colors.colorMultiplier = 1f;
+		colors.fadeDuration = 0.06f;
+		button.colors = colors;
+		Navigation navigation = button.navigation;
+		navigation.mode = Navigation.Mode.None;
+		button.navigation = navigation;
+		button.onClick.RemoveAllListeners();
+		button.onClick.AddListener(QueueInteractFromPrompt);
+	}
+
+	private void QueueInteractFromPrompt()
+	{
+		if (MobileLayoutEditor.Editing)
+		{
+			return;
+		}
+		game_manager gm = game_manager.gm;
+		if (gm != null && (gm.in_pause || gm.in_pray || gm.in_event || gm.in_loading || gm.in_talk || gm.in_info))
+		{
+			return;
+		}
+		if (!MobileInput.Active)
+		{
+			return;
+		}
+		MobileInput.Queue(MobileAction.Interact);
 	}
 
 	private void OpenLayoutEditor()

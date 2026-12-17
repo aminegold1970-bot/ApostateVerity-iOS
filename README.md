@@ -41,7 +41,7 @@ On iOS the game creates a safe-area landscape HUD at runtime:
 | `MENU` | Pause / resume |
 | `NEXT` | Advance dialogue, close item information |
 
-The HUD hides itself during pause, dialogue, item information, prayer, events, and loading screens so the original UGUI menus stay directly touchable. Desktop keyboard, mouse, and gamepad paths are unchanged.
+The HUD hides itself during pause, dialogue, item information, prayer, events, and loading screens so the original UGUI menus stay directly touchable. World interaction prompts (Save, Pick up, Talk, Enter) are tappable directly and trigger the same Interact action as the `USE` button. Desktop keyboard, mouse, and gamepad paths are unchanged.
 
 ## Requirements
 
