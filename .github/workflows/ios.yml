@@ -76,6 +76,19 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
+      - name: Disable broken IconServices agent (macOS 26 Intel workaround)
+        if: runner.arch == 'X64'
+        run: |
+          set -uo pipefail
+          echo "iconservicesagent crash reports: $(ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | grep -c '^iconservicesagent' || true)"
+          # actions/runner-images#14751: on macos-26-intel the per-user iconservicesagent
+          # crash-loops in Metal, so any synchronous NSWorkspace icon lookup (including
+          # Unity's DefaultImporter for PNG assets) hangs forever. Unloading and disabling
+          # the agent makes the lookup fail fast and fall back to a generic icon.
+          launchctl bootout "gui/$UID/com.apple.iconservices.iconservicesagent" 2>/dev/null || true
+          launchctl disable "gui/$UID/com.apple.iconservices.iconservicesagent" 2>/dev/null || true
+          echo "Per-user iconservicesagent unloaded/disabled for this job."
+
       - name: Prepare Unity install directory
         run: |
           set -euo pipefail
