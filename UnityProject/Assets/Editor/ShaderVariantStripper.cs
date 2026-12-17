@@ -94,20 +94,12 @@ public sealed class ShaderVariantStripper : IPreprocessShaders
             return;
         }
 
-        bool isForwardLitPass = IsForwardLitPass(shaderName, snippet);
-        bool isReflectionProbePass = IsReflectionProbePass(shaderName, snippet);
-
         int removed = 0;
         for (int i = data.Count - 1; i >= 0; --i)
         {
             ShaderKeywordSet keywordSet = data[i].shaderKeywordSet;
             ShaderKeyword[] keywords = keywordSet.GetShaderKeywords();
             bool strip = false;
-            bool hasAdditionalLights = false;
-            bool hasEvaluateShVertex = false;
-            bool hasProbeBlending = false;
-            bool hasProbeBoxProjection = false;
-
             for (int k = 0; k < keywords.Length; ++k)
             {
                 string keywordName = keywords[k].name;
@@ -117,35 +109,6 @@ public sealed class ShaderVariantStripper : IPreprocessShaders
                     break;
                 }
 
-                if (keywordName == "_ADDITIONAL_LIGHTS")
-                {
-                    hasAdditionalLights = true;
-                }
-                else if (keywordName == "EVALUATE_SH_VERTEX")
-                {
-                    hasEvaluateShVertex = true;
-                }
-                else if (keywordName == "_REFLECTION_PROBE_BLENDING")
-                {
-                    hasProbeBlending = true;
-                }
-                else if (keywordName == "_REFLECTION_PROBE_BOX_PROJECTION")
-                {
-                    hasProbeBoxProjection = true;
-                }
-            }
-
-            // ForwardLights.Setup always runs (even with the deferred renderer) and sets
-            // these keywords on iOS because all quality assets use PerPixel additional
-            // lights, reflection probe blending/box projection and automatic SH (PerVertex
-            // on SHADER_API_MOBILE).
-            if (!strip && isForwardLitPass && (!hasAdditionalLights || !hasEvaluateShVertex))
-            {
-                strip = true;
-            }
-            if (!strip && isReflectionProbePass && (!hasProbeBlending || !hasProbeBoxProjection))
-            {
-                strip = true;
             }
 
             if (strip)
@@ -161,27 +124,4 @@ public sealed class ShaderVariantStripper : IPreprocessShaders
         }
     }
 
-    private static bool IsForwardLitPass(string shaderName, ShaderSnippetData snippet)
-    {
-        if (snippet.passName != "ForwardLit")
-        {
-            return false;
-        }
-
-        return shaderName == "Universal Render Pipeline/Lit"
-            || shaderName == "Universal Render Pipeline/Simple Lit"
-            || shaderName == "Universal Render Pipeline/Particles/Lit"
-            || shaderName == "Universal Render Pipeline/Particles/Simple Lit";
-    }
-
-    private static bool IsReflectionProbePass(string shaderName, ShaderSnippetData snippet)
-    {
-        if (shaderName != "Universal Render Pipeline/Lit"
-            && shaderName != "Universal Render Pipeline/Particles/Lit")
-        {
-            return false;
-        }
-
-        return snippet.passName == "ForwardLit" || snippet.passName == "GBuffer";
-    }
 }

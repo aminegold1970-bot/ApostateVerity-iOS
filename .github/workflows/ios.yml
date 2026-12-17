@@ -372,8 +372,12 @@ jobs:
           set -euo pipefail
           PROJECT_DIR="${{ steps.unity.outputs.xcode_dir }}"
           PLIST="$PROJECT_DIR/Unity-iPhone/Info.plist"
+          if [ ! -f "$PLIST" ] && [ -f "$PROJECT_DIR/Info.plist" ]; then
+            PLIST="$PROJECT_DIR/Info.plist"
+          fi
           if [ ! -f "$PLIST" ]; then
-            echo "::error::Info.plist was not found at $PLIST"
+            echo "::error::Info.plist was not found under $PROJECT_DIR"
+            find "$PROJECT_DIR" -maxdepth 3 -name "Info.plist" -print || true
             exit 1
           fi
           set_bool() {
