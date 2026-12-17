@@ -89,7 +89,7 @@ jobs:
           path: |
             /Applications/Unity/Hub/Editor/${{ env.UNITY_VERSION }}
             ~/.unity
-          key: Unity-${{ env.UNITY_VERSION }}-iOS-${{ runner.arch }}-v1
+          key: Unity-${{ env.UNITY_VERSION }}-iOS-${{ runner.arch }}-v2
 
       - name: Restore Unity project Library cache
         id: library-cache
@@ -329,10 +329,7 @@ jobs:
             -buildTarget iOS
             -projectPath "$GITHUB_WORKSPACE/UnityProject"
           )
-          # Unity's asset import worker can deadlock under -nographics on x86_64 macOS runners.
-          if [ "$(uname -m)" != "x86_64" ]; then
-            UNITY_ARGS+=(-nographics)
-          fi
+          UNITY_ARGS+=(-nographics)
           "$UNITY" "${UNITY_ARGS[@]}" &
           PID=$!
           (
@@ -401,9 +398,7 @@ jobs:
             -buildNumber "$IOS_BUILD_NUMBER"
             -targetOs "$IOS_TARGET_OS"
           )
-          if [ "$(uname -m)" != "x86_64" ]; then
-            UNITY_ARGS+=(-nographics)
-          fi
+          UNITY_ARGS+=(-nographics)
           "$UNITY" "${UNITY_ARGS[@]}" &
           PID=$!
           (
