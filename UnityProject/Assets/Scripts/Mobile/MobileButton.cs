@@ -12,14 +12,43 @@ public class MobileButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandle
 
 	private Color pressedColor;
 
+	private Image frame;
+
+	private Color normalFrameColor;
+
+	private Color pressedFrameColor;
+
+	private Text label;
+
+	private Color normalLabelColor;
+
+	private Color pressedLabelColor;
+
+	private bool hasFrame;
+
+	private bool hasLabel;
+
 	private int pointerId = -1;
 
 	public void Configure(MobileAction mobileAction, Image targetImage, Color normal, Color pressed)
+	{
+		Configure(mobileAction, targetImage, normal, pressed, null, Color.white, Color.white, null, Color.white, Color.white);
+	}
+
+	public void Configure(MobileAction mobileAction, Image targetImage, Color normal, Color pressed, Image targetFrame, Color normalFrame, Color pressedFrame, Text targetLabel, Color normalLabel, Color pressedLabel)
 	{
 		action = mobileAction;
 		image = targetImage;
 		normalColor = normal;
 		pressedColor = pressed;
+		frame = targetFrame;
+		hasFrame = frame != null;
+		normalFrameColor = normalFrame;
+		pressedFrameColor = pressedFrame;
+		label = targetLabel;
+		hasLabel = label != null;
+		normalLabelColor = normalLabel;
+		pressedLabelColor = pressedLabel;
 	}
 
 	public void OnPointerDown(PointerEventData eventData)
@@ -29,10 +58,7 @@ public class MobileButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandle
 			return;
 		}
 		pointerId = eventData.pointerId;
-		if (image != null)
-		{
-			image.color = pressedColor;
-		}
+		ApplyPressed(pressed: true);
 		if (IsHoldAction())
 		{
 			MobileInput.SetHold(action, held: true);
@@ -61,13 +87,26 @@ public class MobileButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandle
 		return action == MobileAction.Defend || action == MobileAction.Heal;
 	}
 
+	private void ApplyPressed(bool pressed)
+	{
+		if (image != null)
+		{
+			image.color = pressed ? pressedColor : normalColor;
+		}
+		if (hasFrame)
+		{
+			frame.color = pressed ? pressedFrameColor : normalFrameColor;
+		}
+		if (hasLabel)
+		{
+			label.color = pressed ? pressedLabelColor : normalLabelColor;
+		}
+	}
+
 	private void ResetButton()
 	{
 		pointerId = -1;
-		if (image != null)
-		{
-			image.color = normalColor;
-		}
+		ApplyPressed(pressed: false);
 		if (IsHoldAction())
 		{
 			MobileInput.SetHold(action, held: false);

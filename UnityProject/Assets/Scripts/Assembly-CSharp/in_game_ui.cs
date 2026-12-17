@@ -128,6 +128,10 @@ public class in_game_ui : MonoBehaviour
 		player_hp_red_bar.localScale = player_hp_bar.localScale;
 		boss_hp_red.localScale = boss_hp_white.localScale;
 		control_ui.LoadBindings();
+		if (Application.isMobilePlatform && tutorial_bar != null)
+		{
+			tutorial_bar.SetActive(value: false);
+		}
 	}
 
 	private void Update()
@@ -226,7 +230,7 @@ public class in_game_ui : MonoBehaviour
 		audio_manager.am.play_audio_ui("click");
 		hide_save_bar();
 		audio_manager.am.play_audio_ui("back");
-		tutorial_bar.SetActive(value: true);
+		tutorial_bar.SetActive(!Application.isMobilePlatform);
 	}
 
 	public void hide_save_bar()
@@ -273,7 +277,7 @@ public class in_game_ui : MonoBehaviour
 			pause_bar.SetActive(value: false);
 			setting_bar.SetActive(value: false);
 			control_bar.SetActive(value: false);
-			tutorial_bar.SetActive(value: true);
+			tutorial_bar.SetActive(!Application.isMobilePlatform);
 			Time.timeScale = 1f;
 			if (in_game_volume.profile.TryGet<DepthOfField>(out var component) && (bool)component)
 			{
@@ -519,6 +523,10 @@ public class in_game_ui : MonoBehaviour
 
 	public void show_tutorial(int tuid)
 	{
+		if (Application.isMobilePlatform)
+		{
+			return;
+		}
 		hide_tutorial();
 		tutorial_bar_all[tuid].SetActive(value: true);
 	}
@@ -539,6 +547,10 @@ public class in_game_ui : MonoBehaviour
 
 	public void show_tutorial4()
 	{
+		if (Application.isMobilePlatform)
+		{
+			return;
+		}
 		tutorial_bar_all[7].SetActive(value: true);
 		Invoke("turn_off_tutorial4", 2.2f);
 	}
