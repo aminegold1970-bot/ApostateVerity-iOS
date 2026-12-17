@@ -19,7 +19,7 @@ on:
         description: "macOS runner: macos-15-intel (macOS 15 Intel), macos-15 (macOS 15 ARM), macos-26-intel (macOS 26 Intel), macos-26 (macOS 26 ARM), macos-latest (macOS 26 ARM)"
         required: false
         type: choice
-        default: macos-26
+        default: macos-26-intel
         options:
           - macos-15-intel
           - macos-15
@@ -47,10 +47,10 @@ env:
 jobs:
   build:
     name: Unity iOS build and unsigned IPA
-    runs-on: ${{ github.event.inputs.runner || 'macos-26' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 360
     env:
-      RUNNER_LABEL: ${{ github.event.inputs.runner || 'macos-26' }}
+      RUNNER_LABEL: ${{ github.event.inputs.runner || 'macos-26-intel' }}
       IOS_BUNDLE_ID: ${{ inputs.bundle_id || 'com.kitdagames.apostateverity' }}
       IOS_BUNDLE_VERSION: ${{ inputs.version || '0.1.10' }}
       IOS_BUILD_NUMBER: ${{ inputs.build_number || '1' }}
@@ -99,6 +99,7 @@ jobs:
           key: Library-iOS-${{ runner.arch }}-${{ hashFiles('UnityProject/Assets/**', 'UnityProject/Packages/**', 'UnityProject/ProjectSettings/**') }}
           restore-keys: |
             Library-iOS-${{ runner.arch }}-
+            Library-iOS-
 
       - name: Check Unity credentials
         run: |
