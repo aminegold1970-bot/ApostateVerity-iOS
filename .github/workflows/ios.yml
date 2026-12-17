@@ -96,9 +96,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: UnityProject/Library
-          key: Library-iOS-${{ hashFiles('UnityProject/Assets/**', 'UnityProject/Packages/**', 'UnityProject/ProjectSettings/**') }}
+          key: Library-iOS-${{ runner.arch }}-${{ hashFiles('UnityProject/Assets/**', 'UnityProject/Packages/**', 'UnityProject/ProjectSettings/**') }}
           restore-keys: |
-            Library-iOS-
+            Library-iOS-${{ runner.arch }}-
 
       - name: Check Unity credentials
         run: |
@@ -453,7 +453,7 @@ jobs:
           retention-days: 14
 
       - name: Save Unity project Library cache
-        if: always() && steps.unity.outcome != 'skipped' && steps.library-cache.outputs.cache-hit != 'true'
+        if: success() && steps.unity.outcome == 'success' && steps.library-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: UnityProject/Library

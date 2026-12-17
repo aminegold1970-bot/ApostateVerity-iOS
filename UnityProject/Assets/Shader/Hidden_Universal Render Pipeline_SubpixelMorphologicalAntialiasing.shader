@@ -32,7 +32,7 @@ Shader "Hidden/Universal Render Pipeline/SubpixelMorphologicalAntialiasing"
 
                 #pragma vertex VertEdge
                 #pragma fragment FragEdge
-                #include "SubpixelMorphologicalAntialiasingBridge.hlsl"
+                #include "Packages/com.unity.render-pipelines.universal/Shaders/PostProcessing/SubpixelMorphologicalAntialiasingBridge.hlsl"
 
             ENDHLSL
         }
@@ -53,7 +53,7 @@ Shader "Hidden/Universal Render Pipeline/SubpixelMorphologicalAntialiasing"
 
                 #pragma vertex VertBlend
                 #pragma fragment FragBlend
-                #include "SubpixelMorphologicalAntialiasingBridge.hlsl"
+                #include "Packages/com.unity.render-pipelines.universal/Shaders/PostProcessing/SubpixelMorphologicalAntialiasingBridge.hlsl"
 
             ENDHLSL
         }
@@ -65,7 +65,7 @@ Shader "Hidden/Universal Render Pipeline/SubpixelMorphologicalAntialiasing"
 
                 #pragma vertex VertNeighbor
                 #pragma fragment FragNeighbor
-                #include "SubpixelMorphologicalAntialiasingBridge.hlsl"
+                #include "Packages/com.unity.render-pipelines.universal/Shaders/PostProcessing/SubpixelMorphologicalAntialiasingBridge.hlsl"
 
             ENDHLSL
         }
