@@ -34,7 +34,7 @@ on:
       - ".github/workflows/**"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -520,7 +520,7 @@ jobs:
             archive 2>&1 | tee "$LOG"
           echo "Archive created at $ARCHIVE"
 
-      - name: Package unsigned IPA and dSYMs
+      - name: Package unsigned IPA
         id: package
         run: |
           set -euo pipefail
@@ -540,23 +540,37 @@ jobs:
           echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
           ls -lh "$IPA"
 
-          DSYM_DIR="$ARCHIVE/dSYMs"
-          if [ -d "$DSYM_DIR" ] && [ -n "$(find "$DSYM_DIR" -maxdepth 1 -name '*.dSYM' -print -quit)" ]; then
-            rm -f "$RUNNER_TEMP/ApostateVerity-dSYMs.zip"
-            (cd "$DSYM_DIR" && /usr/bin/zip -qry -X "$RUNNER_TEMP/ApostateVerity-dSYMs.zip" ./*.dSYM)
-            echo "dsym=$RUNNER_TEMP/ApostateVerity-dSYMs.zip" >> "$GITHUB_OUTPUT"
-            ls -lh "$RUNNER_TEMP/ApostateVerity-dSYMs.zip"
-          fi
-
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
           name: ApostateVerity-iOS-unsigned
-          path: |
-            ${{ runner.temp }}/ApostateVerity-unsigned.ipa
-            ${{ runner.temp }}/ApostateVerity-dSYMs.zip
+          path: ${{ runner.temp }}/ApostateVerity-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload unsigned IPA to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IPA_TAG: ios-build-${{ github.run_number }}
+          IPA_VERSION: ${{ env.IOS_BUNDLE_VERSION }}
+          IPA_BUILD_NUMBER: ${{ env.IOS_BUILD_NUMBER }}
+        run: |
+          set -euo pipefail
+          IPA="${{ steps.package.outputs.ipa }}"
+          if [ ! -f "$IPA" ]; then
+            echo "::error::IPA not found at $IPA"
+            exit 1
+          fi
+          if gh release view "$IPA_TAG" >/dev/null 2>&1; then
+            gh release upload "$IPA_TAG" "$IPA" --clobber
+          else
+            gh release create "$IPA_TAG" "$IPA" \
+              --target "$GITHUB_SHA" \
+              --title "ApostateVerity iOS v${IPA_VERSION} (build ${IPA_BUILD_NUMBER}) - unsigned" \
+              --notes "Unsigned iOS IPA built from commit ${GITHUB_SHA} by workflow run ${GITHUB_RUN_ID}." \
+              --prerelease
+          fi
+          echo "Release: $IPA_TAG"
 
       - name: Upload Unity diagnostics logs
         if: always()
