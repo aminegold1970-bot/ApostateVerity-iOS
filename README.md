@@ -46,12 +46,23 @@ The HUD hides itself during pause, dialogue, item information, prayer, events, a
 ## Requirements
 
 - Unity `2022.3.62f3` with iOS Build Support
-- macOS with Xcode 15 or newer for the final IPA
+- macOS with Xcode 15 or 16 for the final IPA (CI uses Xcode 16.4)
 - An activated Unity license for batch-mode builds
 
 ## Building on GitHub Actions
 
-The workflow runs on `macos-latest`, installs Unity `2022.3.62f3` with the iOS module through Unity's official CLI, activates the license, builds the Xcode project, replaces the app icon catalog, archives unsigned, and packages a `.ipa`.
+The workflow runs on `macos-15` (arm64, Xcode 16.4) by default instead of `macos-latest` (macOS 26 / Xcode 26), installs Unity `2022.3.62f3` with the iOS module through Unity's official CLI, activates the license, builds the Xcode project, replaces the app icon catalog, archives unsigned, and packages a `.ipa`.
+
+If the `macos-15` queue is long, dispatch the workflow with the `runner` input set to another label:
+
+| `runner` | Image |
+| --- | --- |
+| `macos-15` (default) | macOS 15, arm64 (M1), Xcode 16.4 |
+| `macos-15-intel` | macOS 15, Intel (4 CPU, 14 GB RAM) |
+| `macos-26` | macOS 26, arm64 (M1), Xcode 26 |
+| `macos-latest` | currently `macos-26` |
+
+The Unity editor cache is keyed by runner architecture, so switching between arm64 and Intel labels re-downloads Unity once.
 
 ### Required secret
 
@@ -74,7 +85,7 @@ Notes:
 ### Running the build
 
 1. Open **Actions → iOS unsigned IPA → Run workflow**.
-2. Optionally override `bundle_id`, `version`, or `build_number`.
+2. Optionally override `bundle_id`, `version`, `build_number`, or `runner`.
 3. Wait for the macOS job (the first run installs Unity and imports the project; later runs use caches).
 4. Download the **ApostateVerity-iOS-unsigned** artifact, which contains:
    - `ApostateVerity-unsigned.ipa`

@@ -15,6 +15,10 @@ on:
         description: Build number
         required: false
         default: "1"
+      runner:
+        description: Runner label (macos-15, macos-15-intel, macos-26, macos-latest)
+        required: false
+        default: macos-15
   push:
     branches: [main]
     paths-ignore:
@@ -35,9 +39,10 @@ env:
 jobs:
   build:
     name: Unity iOS build and unsigned IPA
-    runs-on: macos-latest
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
     timeout-minutes: 360
     env:
+      RUNNER_LABEL: ${{ github.event.inputs.runner || 'macos-15' }}
       IOS_BUNDLE_ID: ${{ inputs.bundle_id || 'com.kitdagames.apostateverity' }}
       IOS_BUNDLE_VERSION: ${{ inputs.version || '0.1.10' }}
       IOS_BUILD_NUMBER: ${{ inputs.build_number || '1' }}
@@ -49,6 +54,19 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          # Unity 2022.3 targets Xcode 15/16; newer images default to Xcode 26.
+          for candidate in /Applications/Xcode_16.4.app /Applications/Xcode_16.3.app /Applications/Xcode_16.2.app; do
+            if [ -d "$candidate" ]; then
+              sudo xcode-select -s "$candidate"
+              break
+            fi
+          done
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
 
       - name: Prepare Unity install directory
         run: |
@@ -508,7 +526,8 @@ jobs:
           {
             echo "## Apostate Verity - iOS build"
             echo ""
-            echo "- Runner: \`$RUNNER_OS\` / \`macos-latest\`"
+            echo "- Runner: \`$RUNNER_OS\` / \`$RUNNER_LABEL\`"
+            echo "- Xcode: $(xcodebuild -version | head -n 1)"
             echo "- Bundle ID: \`$IOS_BUNDLE_ID\`"
             echo "- Version: \`$IOS_BUNDLE_VERSION ($IOS_BUILD_NUMBER)\`"
             echo "- Minimum iOS: \`$IOS_TARGET_OS\`"
