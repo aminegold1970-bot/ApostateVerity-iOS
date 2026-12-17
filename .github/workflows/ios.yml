@@ -16,9 +16,9 @@ on:
         required: false
         default: "1"
       runner:
-        description: Runner label (macos-15, macos-15-intel, macos-26, macos-latest)
+        description: Runner label (macos-15-intel default, macos-15, macos-26, macos-latest)
         required: false
-        default: macos-15
+        default: macos-15-intel
   push:
     branches: [main]
     paths-ignore:
@@ -39,10 +39,10 @@ env:
 jobs:
   build:
     name: Unity iOS build and unsigned IPA
-    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
+    runs-on: ${{ github.event.inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 360
     env:
-      RUNNER_LABEL: ${{ github.event.inputs.runner || 'macos-15' }}
+      RUNNER_LABEL: ${{ github.event.inputs.runner || 'macos-15-intel' }}
       IOS_BUNDLE_ID: ${{ inputs.bundle_id || 'com.kitdagames.apostateverity' }}
       IOS_BUNDLE_VERSION: ${{ inputs.version || '0.1.10' }}
       IOS_BUILD_NUMBER: ${{ inputs.build_number || '1' }}
