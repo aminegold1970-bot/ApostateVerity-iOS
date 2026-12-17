@@ -313,7 +313,42 @@ jobs:
           fi
           echo "Unity license activated."
 
-      - name: Build Unity project for iOS
+      - name: Unity import project and compile scripts
+        id: unity-import
+        run: |
+          set -euo pipefail
+          UNITY="/Applications/Unity/Hub/Editor/$UNITY_VERSION/Unity.app/Contents/MacOS/Unity"
+          LOG="$RUNNER_TEMP/unity-import.log"
+          echo "Importing Unity project and compiling scripts (log: $LOG)"
+          "$UNITY" \
+            -batchmode \
+            -nographics \
+            -quit \
+            -accept-apiupdate \
+            -logFile "$LOG" \
+            -buildTarget iOS \
+            -projectPath "$GITHUB_WORKSPACE/UnityProject" &
+          PID=$!
+          (
+            while kill -0 "$PID" 2>/dev/null; do
+              sleep 20
+              echo "--- $(date -u +%H:%M:%S) still importing; recent Unity log:"
+              grep -aE 'Start importing|Compiling shader|finished in|Compiling script|error|Error|Exception' "$LOG" 2>/dev/null | tail -n 3 | sed 's/^/    /' || true
+            done
+          ) &
+          HB=$!
+          CODE=0
+          if wait "$PID"; then CODE=0; else CODE=$?; fi
+          kill "$HB" 2>/dev/null || true
+          wait "$HB" 2>/dev/null || true
+          if [ "$CODE" -ne 0 ]; then
+            echo "::error title=Unity import failed::Unity exited with code $CODE while importing scripts/assets."
+            tail -n 120 "$LOG" || true
+            exit "$CODE"
+          fi
+          echo "Unity project import and script compilation completed."
+
+      - name: Unity build iOS player (IL2CPP + shaders)
         id: unity
         run: |
           set -euo pipefail
@@ -322,14 +357,13 @@ jobs:
           LOG="$RUNNER_TEMP/unity-build.log"
           rm -rf "$OUT"
           mkdir -p "$OUT"
-
-          set +e
+          echo "Building iOS player with IL2CPP and stripped Metal shader variants (log: $LOG)"
           "$UNITY" \
             -batchmode \
             -nographics \
             -quit \
             -accept-apiupdate \
-            -logFile - \
+            -logFile "$LOG" \
             -buildTarget iOS \
             -projectPath "$GITHUB_WORKSPACE/UnityProject" \
             -executeMethod iOSBuild.Build \
@@ -338,16 +372,29 @@ jobs:
             -bundleId "$IOS_BUNDLE_ID" \
             -bundleVersion "$IOS_BUNDLE_VERSION" \
             -buildNumber "$IOS_BUILD_NUMBER" \
-            -targetOs "$IOS_TARGET_OS" 2>&1 | tee "$LOG"
-          BUILD_CODE=${PIPESTATUS[0]}
-          set -e
+            -targetOs "$IOS_TARGET_OS" &
+          PID=$!
+          (
+            while kill -0 "$PID" 2>/dev/null; do
+              sleep 20
+              echo "--- $(date -u +%H:%M:%S) still building; recent Unity log:"
+              grep -aE 'Compiling shader|finished in|ShaderVariantStripper|IL2CPP|il2cpp|BuildPlayer|Exported|building|error|Error|Exception' "$LOG" 2>/dev/null | tail -n 3 | sed 's/^/    /' || true
+            done
+          ) &
+          HB=$!
+          BUILD_CODE=0
+          if wait "$PID"; then BUILD_CODE=0; else BUILD_CODE=$?; fi
+          kill "$HB" 2>/dev/null || true
+          wait "$HB" 2>/dev/null || true
 
           if [ "$BUILD_CODE" -ne 0 ]; then
-            echo "::error title=Unity build failed::Unity exited with code $BUILD_CODE. See the log above."
+            echo "::error title=Unity build failed::Unity exited with code $BUILD_CODE. See the log tail below."
+            tail -n 160 "$LOG" || true
             exit "$BUILD_CODE"
           fi
           if [ ! -d "$OUT/Unity-iPhone.xcodeproj" ]; then
             echo "::error title=Unity build failed::Unity-iPhone.xcodeproj was not exported to $OUT"
+            tail -n 160 "$LOG" || true
             find "$OUT" -maxdepth 2 -print || true
             exit 1
           fi
