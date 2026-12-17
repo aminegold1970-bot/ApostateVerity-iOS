@@ -6,7 +6,8 @@ Shader "Shader Graphs/grassshader"
     Properties
     {
         [MainColor] _Color ("Color", Color) = (1,1,1,1)
-        [MainTexture][NoScaleOffset] _BaseMap ("BaseMap", 2D) = "white" {}
+        [MainTexture][PerRendererData] _MainTex ("Sprite Texture", 2D) = "white" {}
+        [NoScaleOffset] _BaseMap ("BaseMap (Legacy)", 2D) = "white" {}
         [NoScaleOffset] _EmissionMap ("EmissionMap", 2D) = "white" {}
         [HDR] _EmissionColor ("EmissionColor", Color) = (0,0,0,0)
         _AlphaClipThreshold ("AlphaClipThreshold", Float) = 0.75
@@ -42,12 +43,13 @@ Shader "Shader Graphs/grassshader"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
-        TEXTURE2D(_BaseMap);
-        SAMPLER(sampler_BaseMap);
+        TEXTURE2D(_MainTex);
+        SAMPLER(sampler_MainTex);
         TEXTURE2D(_EmissionMap);
         SAMPLER(sampler_EmissionMap);
 
         CBUFFER_START(UnityPerMaterial)
+            float4 _Color;
             float4 _EmissionColor;
             float4 _NearColor;
             float4 _FarColor;
@@ -65,7 +67,7 @@ Shader "Shader Graphs/grassshader"
         CBUFFER_END
 
         UNITY_INSTANCING_BUFFER_START(Props)
-            UNITY_DEFINE_INSTANCED_PROP(float4, _Color)
+            UNITY_DEFINE_INSTANCED_PROP(float4, _InstanceColor)
         UNITY_INSTANCING_BUFFER_END(Props)
 
         struct Attributes
@@ -123,8 +125,13 @@ Shader "Shader Graphs/grassshader"
         {
             UNITY_SETUP_INSTANCE_ID(input);
 
-            float4 baseMap = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv);
-            float4 tint = UNITY_ACCESS_INSTANCED_PROP(Props, _Color);
+            float4 baseMap = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
+            float4 tint = _Color;
+#ifdef UNITY_INSTANCING_ENABLED
+            float4 instTint = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor);
+            float hasInstTint = step(0.0001, instTint.r + instTint.g + instTint.b + instTint.a);
+            tint *= lerp(float4(1.0, 1.0, 1.0, 1.0), instTint, hasInstTint);
+#endif
             float3 emission = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, input.uv).rgb * _EmissionColor.rgb;
             float3 color = baseMap.rgb * tint.rgb + emission;
 
@@ -206,8 +213,13 @@ Shader "Shader Graphs/grassshader"
             half4 ShadowFrag(ShadowVaryings input) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                float alpha = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).a
-                            * UNITY_ACCESS_INSTANCED_PROP(Props, _Color).a;
+                float4 tint = _Color;
+#ifdef UNITY_INSTANCING_ENABLED
+                float4 instTint = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor);
+                float hasInstTint = step(0.0001, instTint.r + instTint.g + instTint.b + instTint.a);
+                tint *= lerp(float4(1.0, 1.0, 1.0, 1.0), instTint, hasInstTint);
+#endif
+                float alpha = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).a * tint.a;
                 clip(alpha - _AlphaClipThreshold);
                 return 0;
             }
@@ -253,8 +265,13 @@ Shader "Shader Graphs/grassshader"
             half4 DepthFrag(DepthVaryings input) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                float alpha = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).a
-                            * UNITY_ACCESS_INSTANCED_PROP(Props, _Color).a;
+                float4 tint = _Color;
+#ifdef UNITY_INSTANCING_ENABLED
+                float4 instTint = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceColor);
+                float hasInstTint = step(0.0001, instTint.r + instTint.g + instTint.b + instTint.a);
+                tint *= lerp(float4(1.0, 1.0, 1.0, 1.0), instTint, hasInstTint);
+#endif
+                float alpha = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv).a * tint.a;
                 clip(alpha - _AlphaClipThreshold);
                 return 0;
             }

@@ -20,6 +20,15 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, 
 
 	public void OnPointerDown(PointerEventData eventData)
 	{
+		if (MobileLayoutEditor.Editing)
+		{
+			MobileLayoutEditor editor = MobileLayoutEditor.Instance;
+			if (editor != null)
+			{
+				editor.BeginDrag(GetComponent<MobileEditableItem>(), eventData);
+			}
+			return;
+		}
 		if (pointerId != -1)
 		{
 			return;
@@ -30,6 +39,15 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, 
 
 	public void OnDrag(PointerEventData eventData)
 	{
+		if (MobileLayoutEditor.Editing)
+		{
+			MobileLayoutEditor editor = MobileLayoutEditor.Instance;
+			if (editor != null)
+			{
+				editor.Drag(eventData);
+			}
+			return;
+		}
 		if (eventData.pointerId == pointerId)
 		{
 			UpdateStick(eventData);
@@ -38,6 +56,15 @@ public class MobileJoystick : MonoBehaviour, IPointerDownHandler, IDragHandler, 
 
 	public void OnPointerUp(PointerEventData eventData)
 	{
+		if (MobileLayoutEditor.Editing)
+		{
+			MobileLayoutEditor editor = MobileLayoutEditor.Instance;
+			if (editor != null)
+			{
+				editor.EndDrag(eventData);
+			}
+			return;
+		}
 		if (eventData.pointerId == pointerId)
 		{
 			ResetStick();

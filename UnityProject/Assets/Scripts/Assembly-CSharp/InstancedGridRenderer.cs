@@ -62,9 +62,9 @@ public class InstancedGridRenderer : MonoBehaviour
 
 	private List<Renderer> _disabledRenderers = new List<Renderer>();
 
-	private static readonly int ShaderPropID_Color = Shader.PropertyToID("_Color");
 
-	private static readonly int ShaderPropID_BaseColor = Shader.PropertyToID("_BaseColor");
+
+	private static readonly int ShaderPropID_InstanceColor = Shader.PropertyToID("_InstanceColor");
 
 	private static readonly int ShaderPropID_MainTex = Shader.PropertyToID("_MainTex");
 
@@ -194,8 +194,7 @@ public class InstancedGridRenderer : MonoBehaviour
 						renderer3.enabled = false;
 						_disabledRenderers.Add(renderer3);
 					}
-					renderBatch.propertyBlock.SetVectorArray(ShaderPropID_Color, renderBatch.colors);
-					renderBatch.propertyBlock.SetVectorArray(ShaderPropID_BaseColor, renderBatch.colors);
+					renderBatch.propertyBlock.SetVectorArray(ShaderPropID_InstanceColor, renderBatch.colors);
 					if (renderBatch.texture != null)
 					{
 						renderBatch.propertyBlock.SetTexture(ShaderPropID_MainTex, renderBatch.texture);

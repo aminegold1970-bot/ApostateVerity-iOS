@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -15,6 +16,10 @@ public class MobileControls : MonoBehaviour
 	private GameObject gameplayRoot;
 
 	private GameObject nextRoot;
+
+	private MobileLayoutEditor layoutEditor;
+
+	private GameObject editButtonsPauseMenu;
 
 	private MobileJoystick joystick;
 
@@ -68,6 +73,11 @@ public class MobileControls : MonoBehaviour
 
 	private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
 	{
+		if (MobileLayoutEditor.Instance != null)
+		{
+			MobileLayoutEditor.Instance.Cancel();
+		}
+		editButtonsPauseMenu = null;
 		MobileInput.ResetAll();
 		UpdateSafeArea(force: true);
 		titleStylePending = scene.name == "title";
@@ -83,10 +93,20 @@ public class MobileControls : MonoBehaviour
 			titleStylePending = false;
 		}
 
+		if (sceneName != "title" && sceneName != "loading")
+		{
+			EnsureEditButtonsButton();
+		}
+
 		bool showGameplay = false;
 		bool showNext = false;
-
-		if (game_manager.gm != null && in_game_ui.igu != null)
+		bool editingLayout = MobileLayoutEditor.Editing;
+		if (editingLayout)
+		{
+			showGameplay = true;
+			showNext = true;
+		}
+		else if (game_manager.gm != null && in_game_ui.igu != null)
 		{
 			if (sceneName != "title" && sceneName != "loading")
 			{
@@ -106,7 +126,7 @@ public class MobileControls : MonoBehaviour
 			}
 		}
 
-		MobileInput.Active = showGameplay;
+		MobileInput.Active = showGameplay && !editingLayout;
 
 		if (gameplayRoot.activeSelf != showGameplay)
 		{
@@ -179,6 +199,11 @@ public class MobileControls : MonoBehaviour
 		nextRoot = NewRect("Dialogue", safeArea).gameObject;
 		Stretch(nextRoot.GetComponent<RectTransform>());
 
+		RectTransform layoutEditorRect = NewRect("LayoutEditor", safeArea);
+		Stretch(layoutEditorRect);
+		layoutEditor = layoutEditorRect.gameObject.AddComponent<MobileLayoutEditor>();
+		layoutEditor.Initialize(layoutEditorRect, uiFont);
+
 		BuildJoystick();
 		BuildGameplayButtons();
 		BuildNextButton();
@@ -220,6 +245,7 @@ public class MobileControls : MonoBehaviour
 
 		joystick = area.gameObject.AddComponent<MobileJoystick>();
 		joystick.Configure(area, knob, 74f);
+		RegisterEditable(area.gameObject, "Joystick", "JOYSTICK");
 	}
 
 	private void BuildGameplayButtons()
@@ -283,8 +309,109 @@ public class MobileControls : MonoBehaviour
 
 		MobileButton button = hit.gameObject.AddComponent<MobileButton>();
 		button.Configure(action, image, MobileUiStyle.ButtonFillNormal, MobileUiStyle.ButtonFillPressed, rim, MobileUiStyle.ButtonRimNormal, MobileUiStyle.ButtonRimPressed, text, MobileUiStyle.ButtonTextNormal, MobileUiStyle.ButtonTextPressed);
+		RegisterEditable(root.gameObject, name, label);
 
 		return button;
+	}
+
+	private void RegisterEditable(GameObject target, string id, string displayName)
+	{
+		if (layoutEditor == null || target == null)
+		{
+			return;
+		}
+		MobileEditableItem item = target.AddComponent<MobileEditableItem>();
+		item.id = id;
+		item.displayName = displayName;
+		layoutEditor.Register(item);
+	}
+
+	private void EnsureEditButtonsButton()
+	{
+		if (in_game_ui.igu == null)
+		{
+			return;
+		}
+		GameObject pauseMenu = in_game_ui.igu.pause_menu;
+		if (pauseMenu == null || pauseMenu == editButtonsPauseMenu)
+		{
+			return;
+		}
+		Transform pauseMenuTransform = pauseMenu.transform;
+		Transform titleButton = pauseMenuTransform.Find("button_title");
+		if (titleButton == null)
+		{
+			return;
+		}
+		if (pauseMenuTransform.Find("button_edit_buttons") == null)
+		{
+			Transform selectMark = pauseMenuTransform.Find("select_mark");
+			GameObject editButton = Object.Instantiate(titleButton.gameObject, pauseMenuTransform);
+			editButton.name = "button_edit_buttons";
+
+			RectTransform editRect = editButton.GetComponent<RectTransform>();
+			if (editRect != null)
+			{
+				editRect.anchoredPosition = new Vector2(editRect.anchoredPosition.x, -56.4f);
+			}
+			RectTransform titleRect = titleButton.GetComponent<RectTransform>();
+			if (titleRect != null)
+			{
+				titleRect.anchoredPosition = new Vector2(titleRect.anchoredPosition.x, -111.2f);
+			}
+
+			LocalizedTextComponent localized = editButton.GetComponentInChildren<LocalizedTextComponent>(true);
+			if (localized != null)
+			{
+				localized.enabled = false;
+				Object.Destroy(localized);
+			}
+			Text label = editButton.GetComponentInChildren<Text>(true);
+			if (label != null)
+			{
+				label.text = "Edit Buttons";
+			}
+			selecthandler handler = editButton.GetComponent<selecthandler>();
+			if (handler != null && selectMark != null)
+			{
+				handler.button_mark = selectMark as RectTransform;
+			}
+			Button button = editButton.GetComponent<Button>();
+			if (button != null)
+			{
+				button.onClick.RemoveAllListeners();
+				int persistentCount = button.onClick.GetPersistentEventCount();
+				for (int i = 0; i < persistentCount; i++)
+				{
+					button.onClick.SetPersistentListenerState(i, UnityEventCallState.Off);
+				}
+				button.onClick.AddListener(OpenLayoutEditor);
+			}
+		}
+		editButtonsPauseMenu = pauseMenu;
+	}
+
+	private void OpenLayoutEditor()
+	{
+		if (layoutEditor == null)
+		{
+			return;
+		}
+		if (in_game_ui.igu != null && in_game_ui.igu.pause_bar != null)
+		{
+			in_game_ui.igu.pause_bar.SetActive(false);
+		}
+		layoutEditor.Open("Attack", RestorePauseMenuAfterLayoutEditor);
+	}
+
+	private void RestorePauseMenuAfterLayoutEditor()
+	{
+		if (in_game_ui.igu == null || in_game_ui.igu.pause_bar == null)
+		{
+			return;
+		}
+		in_game_ui.igu.pause_bar.SetActive(true);
+		in_game_ui.igu.ui_show_pause_menu();
 	}
 
 	private static RectTransform NewRect(string name, Transform parent)
@@ -311,7 +438,7 @@ public class MobileControls : MonoBehaviour
 		rect.sizeDelta = size;
 	}
 
-	private static Sprite GetDiscSprite()
+	public static Sprite GetDiscSprite()
 	{
 		if (discSprite != null)
 		{
@@ -321,7 +448,7 @@ public class MobileControls : MonoBehaviour
 		return discSprite;
 	}
 
-	private static Sprite GetFrameSprite()
+	public static Sprite GetFrameSprite()
 	{
 		if (frameSprite != null)
 		{

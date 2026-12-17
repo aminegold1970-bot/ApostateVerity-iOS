@@ -14,6 +14,7 @@ public class ReplaceBaseMap : MonoBehaviour
 			if (texture2D != null && targetRenderer != null)
 			{
 				targetRenderer.sharedMaterial.SetTexture("_BaseMap", texture2D);
+				targetRenderer.sharedMaterial.SetTexture("_MainTex", texture2D);
 			}
 		}
 	}

@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-public class MobileButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+public class MobileButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler
 {
 	private MobileAction action;
 
@@ -53,6 +53,15 @@ public class MobileButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandle
 
 	public void OnPointerDown(PointerEventData eventData)
 	{
+		if (MobileLayoutEditor.Editing)
+		{
+			MobileLayoutEditor editor = MobileLayoutEditor.Instance;
+			if (editor != null)
+			{
+				editor.BeginDrag(GetComponentInParent<MobileEditableItem>(), eventData);
+			}
+			return;
+		}
 		if (pointerId != -1)
 		{
 			return;
@@ -69,8 +78,29 @@ public class MobileButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandle
 		}
 	}
 
+	public void OnDrag(PointerEventData eventData)
+	{
+		if (MobileLayoutEditor.Editing)
+		{
+			MobileLayoutEditor editor = MobileLayoutEditor.Instance;
+			if (editor != null)
+			{
+				editor.Drag(eventData);
+			}
+		}
+	}
+
 	public void OnPointerUp(PointerEventData eventData)
 	{
+		if (MobileLayoutEditor.Editing)
+		{
+			MobileLayoutEditor editor = MobileLayoutEditor.Instance;
+			if (editor != null)
+			{
+				editor.EndDrag(eventData);
+			}
+			return;
+		}
 		if (eventData.pointerId == pointerId)
 		{
 			ResetButton();
