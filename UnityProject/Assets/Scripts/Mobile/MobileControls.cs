@@ -1,3 +1,4 @@
+using System.IO;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
@@ -15,7 +16,7 @@ public class MobileControls : MonoBehaviour
 
 	private GameObject gameplayRoot;
 
-	private GameObject nextRoot;
+	private GameObject advanceTapRoot;
 
 	private MobileLayoutEditor layoutEditor;
 
@@ -32,6 +33,14 @@ public class MobileControls : MonoBehaviour
 	private bool titleStylePending;
 
 	private Font uiFont;
+
+	private Text fpsText;
+
+	private float fpsElapsed;
+
+	private int fpsFrames;
+
+	private static bool showFps;
 
 	private static Sprite discSprite;
 
@@ -50,6 +59,28 @@ public class MobileControls : MonoBehaviour
 	private void Start()
 	{
 		titleStylePending = SceneManager.GetActiveScene().name == "title";
+		LoadShowFpsSetting();
+	}
+
+	private static void LoadShowFpsSetting()
+	{
+		try
+		{
+			string path = Path.Combine(Application.persistentDataPath, "settings.json");
+			if (!File.Exists(path))
+			{
+				return;
+			}
+			setting_data data = JsonUtility.FromJson<setting_data>(File.ReadAllText(path));
+			if (data != null)
+			{
+				showFps = data.show_fps != 0;
+			}
+		}
+		catch (System.Exception exception)
+		{
+			Debug.LogWarning("[ApostateVerity] Could not read FPS setting: " + exception.Message);
+		}
 	}
 
 	private void OnDestroy()
@@ -86,9 +117,16 @@ public class MobileControls : MonoBehaviour
 		titleStylePending = scene.name == "title";
 	}
 
+	/// <summary>Toggles the optional FPS counter overlay from the Settings menu.</summary>
+	public static void SetShowFps(bool enabled)
+	{
+		showFps = enabled;
+	}
+
 	private void Update()
 	{
 		UpdateSafeArea(force: false);
+		UpdateFpsCounter();
 
 		string sceneName = SceneManager.GetActiveScene().name;
 		if (titleStylePending && MobileUiStyle.StyleTitleMenu())
@@ -108,7 +146,6 @@ public class MobileControls : MonoBehaviour
 		if (editingLayout)
 		{
 			showGameplay = true;
-			showNext = true;
 		}
 		else if (game_manager.gm != null && in_game_ui.igu != null)
 		{
@@ -136,9 +173,9 @@ public class MobileControls : MonoBehaviour
 		{
 			gameplayRoot.SetActive(showGameplay);
 		}
-		if (nextRoot.activeSelf != showNext)
+		if (advanceTapRoot.activeSelf != showNext)
 		{
-			nextRoot.SetActive(showNext);
+			advanceTapRoot.SetActive(showNext);
 		}
 		if (!showGameplay && !showNext)
 		{
@@ -200,8 +237,9 @@ public class MobileControls : MonoBehaviour
 
 		gameplayRoot = NewRect("Gameplay", safeArea).gameObject;
 		Stretch(gameplayRoot.GetComponent<RectTransform>());
-		nextRoot = NewRect("Dialogue", safeArea).gameObject;
-		Stretch(nextRoot.GetComponent<RectTransform>());
+		BuildAdvanceTapZone();
+
+		BuildFpsCounter();
 
 		RectTransform layoutEditorRect = NewRect("LayoutEditor", safeArea);
 		Stretch(layoutEditorRect);
@@ -210,10 +248,90 @@ public class MobileControls : MonoBehaviour
 
 		BuildJoystick();
 		BuildGameplayButtons();
-		BuildNextButton();
 
 		gameplayRoot.SetActive(false);
-		nextRoot.SetActive(false);
+		advanceTapRoot.SetActive(false);
+	}
+
+	private void BuildAdvanceTapZone()
+	{
+		RectTransform rect = NewRect("TapToAdvance", safeArea);
+		Stretch(rect);
+		advanceTapRoot = rect.gameObject;
+		Image image = rect.gameObject.AddComponent<Image>();
+		image.color = new Color(0f, 0f, 0f, 0f);
+		image.raycastTarget = true;
+		Button button = rect.gameObject.AddComponent<Button>();
+		button.transition = Selectable.Transition.None;
+		button.targetGraphic = image;
+		button.onClick.AddListener(QueueSubmitFromTap);
+	}
+
+	private void QueueSubmitFromTap()
+	{
+		if (MobileLayoutEditor.Editing)
+		{
+			return;
+		}
+		game_manager gm = game_manager.gm;
+		if (gm == null || gm.in_pause || (!gm.in_talk && !gm.in_info))
+		{
+			return;
+		}
+		MobileInput.Queue(MobileAction.Submit);
+	}
+
+	private void BuildFpsCounter()
+	{
+		RectTransform rect = NewRect("FpsCounter", safeArea);
+		SetAnchored(rect, new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(180f, 32f));
+		fpsText = rect.gameObject.AddComponent<Text>();
+		fpsText.font = uiFont;
+		fpsText.text = "FPS --";
+		fpsText.alignment = TextAnchor.MiddleCenter;
+		fpsText.fontSize = 20;
+		fpsText.fontStyle = FontStyle.Normal;
+		fpsText.color = MobileUiStyle.Bone;
+		fpsText.raycastTarget = false;
+		fpsText.horizontalOverflow = HorizontalWrapMode.Overflow;
+		fpsText.verticalOverflow = VerticalWrapMode.Overflow;
+		Outline outline = rect.gameObject.AddComponent<Outline>();
+		outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
+		outline.effectDistance = new Vector2(1.2f, -1.2f);
+		rect.gameObject.SetActive(false);
+	}
+
+	private void UpdateFpsCounter()
+	{
+		if (fpsText == null)
+		{
+			return;
+		}
+		bool visible = showFps && !MobileLayoutEditor.Editing;
+		if (fpsText.gameObject.activeSelf != visible)
+		{
+			fpsText.gameObject.SetActive(visible);
+		}
+		if (!visible)
+		{
+			fpsElapsed = 0f;
+			fpsFrames = 0;
+			return;
+		}
+		float delta = Time.unscaledDeltaTime;
+		if (delta <= 0f)
+		{
+			return;
+		}
+		fpsElapsed += delta;
+		fpsFrames++;
+		if (fpsElapsed >= 0.5f)
+		{
+			int fps = Mathf.RoundToInt(fpsFrames / fpsElapsed);
+			fpsText.text = "FPS " + fps;
+			fpsElapsed = 0f;
+			fpsFrames = 0;
+		}
 	}
 
 	private void BuildJoystick()
@@ -254,21 +372,15 @@ public class MobileControls : MonoBehaviour
 
 	private void BuildGameplayButtons()
 	{
-		CreateButton(gameplayRoot.transform, "Attack", MobileAction.Melee, new Vector2(1f, 0f), new Vector2(-132f, 150f), 154f, "ATK", 32);
-		CreateButton(gameplayRoot.transform, "Jump", MobileAction.Jump, new Vector2(1f, 0f), new Vector2(-286f, 214f), 112f, "JUMP", 23);
-		CreateButton(gameplayRoot.transform, "Dodge", MobileAction.Dodge, new Vector2(1f, 0f), new Vector2(-292f, 76f), 112f, "DODGE", 20);
-		CreateButton(gameplayRoot.transform, "Defend", MobileAction.Defend, new Vector2(1f, 0f), new Vector2(-430f, 132f), 104f, "DEF", 24);
-		CreateButton(gameplayRoot.transform, "Heal", MobileAction.Heal, new Vector2(1f, 0f), new Vector2(-430f, 294f), 104f, "HEAL", 22);
-		CreateButton(gameplayRoot.transform, "Interact", MobileAction.Interact, new Vector2(1f, 0f), new Vector2(-170f, 324f), 112f, "USE", 24);
-		CreateButton(gameplayRoot.transform, "Menu", MobileAction.Menu, new Vector2(1f, 1f), new Vector2(-66f, -62f), 92f, "MENU", 19);
+		CreateButton(gameplayRoot.transform, "Attack", MobileAction.Melee, new Vector2(1f, 0f), new Vector2(-228.5f, 215.8f), 138.6f, "ATK", "attack", 0.64f);
+		CreateButton(gameplayRoot.transform, "Jump", MobileAction.Jump, new Vector2(1f, 0f), new Vector2(-116.6f, 92.6f), 112f, "JUMP", "jump", 0.78f);
+		CreateButton(gameplayRoot.transform, "Dodge", MobileAction.Dodge, new Vector2(1f, 0f), new Vector2(-84.2f, 292.5f), 112f, "DODGE", "dodge", 0.64f);
+		CreateButton(gameplayRoot.transform, "Defend", MobileAction.Defend, new Vector2(0f, 0f), new Vector2(170.5f, 368.6f), 104f, "DEF", "defend", 0.68f);
+		CreateButton(gameplayRoot.transform, "Heal", MobileAction.Heal, new Vector2(1f, 0f), new Vector2(-298.0f, 386.7f), 93.6f, "HEAL", "heal", 0.72f);
+		CreateButton(gameplayRoot.transform, "Menu", MobileAction.Menu, new Vector2(1f, 1f), new Vector2(-66.5f, -61.5f), 92f, "MENU", "menu", 0.60f);
 	}
 
-	private void BuildNextButton()
-	{
-		CreateButton(nextRoot.transform, "Next", MobileAction.Submit, new Vector2(1f, 0.5f), new Vector2(-126f, 0f), 150f, "NEXT", 30);
-	}
-
-	private MobileButton CreateButton(Transform parent, string name, MobileAction action, Vector2 anchor, Vector2 position, float size, string label, int fontSize)
+	private MobileButton CreateButton(Transform parent, string name, MobileAction action, Vector2 anchor, Vector2 position, float size, string label, string iconName, float iconScale)
 	{
 		RectTransform root = NewRect(name, parent);
 		SetAnchored(root, anchor, position, new Vector2(size + 14f, size + 14f));
@@ -295,24 +407,41 @@ public class MobileControls : MonoBehaviour
 		rim.color = MobileUiStyle.ButtonRimNormal;
 		rim.raycastTarget = false;
 
-		RectTransform textRect = NewRect("Label", hit);
-		Stretch(textRect);
-		Text text = textRect.gameObject.AddComponent<Text>();
-		text.font = uiFont;
-		text.text = label;
-		text.alignment = TextAnchor.MiddleCenter;
-		text.fontSize = fontSize;
-		text.fontStyle = FontStyle.Normal;
-		text.color = MobileUiStyle.ButtonTextNormal;
-		text.raycastTarget = false;
-		text.horizontalOverflow = HorizontalWrapMode.Overflow;
-		text.verticalOverflow = VerticalWrapMode.Overflow;
-		Outline outline = textRect.gameObject.AddComponent<Outline>();
-		outline.effectColor = new Color(0f, 0f, 0f, 0.88f);
-		outline.effectDistance = new Vector2(1.3f, -1.3f);
+		Sprite iconSprite = Resources.Load<Sprite>("MobileIcons/" + iconName);
+		Graphic glyph;
+		if (iconSprite != null)
+		{
+			RectTransform iconRect = NewRect("Icon", hit);
+			SetAnchored(iconRect, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size * iconScale, size * iconScale));
+			Image iconImage = iconRect.gameObject.AddComponent<Image>();
+			iconImage.sprite = iconSprite;
+			iconImage.color = MobileUiStyle.ButtonTextNormal;
+			iconImage.preserveAspect = true;
+			iconImage.raycastTarget = false;
+			glyph = iconImage;
+		}
+		else
+		{
+			RectTransform textRect = NewRect("Label", hit);
+			Stretch(textRect);
+			Text text = textRect.gameObject.AddComponent<Text>();
+			text.font = uiFont;
+			text.text = label;
+			text.alignment = TextAnchor.MiddleCenter;
+			text.fontSize = Mathf.Max(18, Mathf.RoundToInt(size * 0.2f));
+			text.fontStyle = FontStyle.Normal;
+			text.color = MobileUiStyle.ButtonTextNormal;
+			text.raycastTarget = false;
+			text.horizontalOverflow = HorizontalWrapMode.Overflow;
+			text.verticalOverflow = VerticalWrapMode.Overflow;
+			Outline outline = textRect.gameObject.AddComponent<Outline>();
+			outline.effectColor = new Color(0f, 0f, 0f, 0.88f);
+			outline.effectDistance = new Vector2(1.3f, -1.3f);
+			glyph = text;
+		}
 
 		MobileButton button = hit.gameObject.AddComponent<MobileButton>();
-		button.Configure(action, image, MobileUiStyle.ButtonFillNormal, MobileUiStyle.ButtonFillPressed, rim, MobileUiStyle.ButtonRimNormal, MobileUiStyle.ButtonRimPressed, text, MobileUiStyle.ButtonTextNormal, MobileUiStyle.ButtonTextPressed);
+		button.Configure(action, image, MobileUiStyle.ButtonFillNormal, MobileUiStyle.ButtonFillPressed, rim, MobileUiStyle.ButtonRimNormal, MobileUiStyle.ButtonRimPressed, glyph, MobileUiStyle.ButtonTextNormal, MobileUiStyle.ButtonTextPressed);
 		RegisterEditable(root.gameObject, name, label);
 
 		return button;
@@ -397,8 +526,8 @@ public class MobileControls : MonoBehaviour
 
 	/// <summary>
 	/// Makes the in-world interaction prompts (Save / Pick up / Talk / Enter)
-	/// tappable on touch screens. Tapping a prompt queues the same Interact
-	/// action as the USE button.
+	/// tappable on touch screens. Tapping a prompt queues the Interact action
+	/// directly (there is no on-screen USE button).
 	/// </summary>
 	private void EnsureInteractPrompts()
 	{

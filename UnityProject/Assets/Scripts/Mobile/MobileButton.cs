@@ -18,15 +18,15 @@ public class MobileButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandle
 
 	private Color pressedFrameColor;
 
-	private Text label;
+	private Graphic glyph;
 
-	private Color normalLabelColor;
+	private Color normalGlyphColor;
 
-	private Color pressedLabelColor;
+	private Color pressedGlyphColor;
 
 	private bool hasFrame;
 
-	private bool hasLabel;
+	private bool hasGlyph;
 
 	private int pointerId = -1;
 
@@ -35,7 +35,7 @@ public class MobileButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandle
 		Configure(mobileAction, targetImage, normal, pressed, null, Color.white, Color.white, null, Color.white, Color.white);
 	}
 
-	public void Configure(MobileAction mobileAction, Image targetImage, Color normal, Color pressed, Image targetFrame, Color normalFrame, Color pressedFrame, Text targetLabel, Color normalLabel, Color pressedLabel)
+	public void Configure(MobileAction mobileAction, Image targetImage, Color normal, Color pressed, Image targetFrame, Color normalFrame, Color pressedFrame, Graphic targetGlyph, Color normalGlyph, Color pressedGlyph)
 	{
 		action = mobileAction;
 		image = targetImage;
@@ -45,10 +45,10 @@ public class MobileButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandle
 		hasFrame = frame != null;
 		normalFrameColor = normalFrame;
 		pressedFrameColor = pressedFrame;
-		label = targetLabel;
-		hasLabel = label != null;
-		normalLabelColor = normalLabel;
-		pressedLabelColor = pressedLabel;
+		glyph = targetGlyph;
+		hasGlyph = glyph != null;
+		normalGlyphColor = normalGlyph;
+		pressedGlyphColor = pressedGlyph;
 	}
 
 	public void OnPointerDown(PointerEventData eventData)
@@ -127,9 +127,9 @@ public class MobileButton : MonoBehaviour, IPointerDownHandler, IPointerUpHandle
 		{
 			frame.color = pressed ? pressedFrameColor : normalFrameColor;
 		}
-		if (hasLabel)
+		if (hasGlyph)
 		{
-			label.color = pressed ? pressedLabelColor : normalLabelColor;
+			glyph.color = pressed ? pressedGlyphColor : normalGlyphColor;
 		}
 	}
 

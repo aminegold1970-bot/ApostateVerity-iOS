@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.Events;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
@@ -63,6 +64,8 @@ public class settings_ui : MonoBehaviour
 	public GameObject control_bar;
 
 	public GameObject control_default_select;
+
+	private Text text_show_fps;
 
 	private void Start()
 	{
@@ -129,6 +132,7 @@ public class settings_ui : MonoBehaviour
 		set_vsync();
 		set_graphic_quality();
 		set_gamma_music_sound_voice();
+		MobileControls.SetShowFps(setting_data_set.show_fps != 0);
 	}
 
 	public void OnEnable()
@@ -341,6 +345,10 @@ public class settings_ui : MonoBehaviour
 		text_music.text = ((float)(setting_data_set.music + 10) / 10f).ToString("f1");
 		text_soundfx.text = ((float)(setting_data_set.sound + 10) / 10f).ToString("f1");
 		text_voice.text = ((float)(setting_data_set.voice + 10) / 10f).ToString("f1");
+		if (text_show_fps != null)
+		{
+			text_show_fps.text = ((setting_data_set.show_fps != 0) ? "ON" : "OFF");
+		}
 	}
 
 	public void ui_switch_language()
@@ -467,6 +475,14 @@ public class settings_ui : MonoBehaviour
 		setting_data_set.vsync = ((setting_data_set.vsync == 0) ? 1 : 0);
 		set_vsync();
 		refresh_setting_bar();
+	}
+
+	public void ui_show_fps()
+	{
+		setting_data_set.show_fps = ((setting_data_set.show_fps == 0) ? 1 : 0);
+		MobileControls.SetShowFps(setting_data_set.show_fps != 0);
+		refresh_setting_bar();
+		save_setting_data();
 	}
 
 	public void set_vsync()
@@ -609,6 +625,7 @@ public class settings_ui : MonoBehaviour
 		HideRow(menu, "button_fullscreen");
 		HideRow(menu, "button_vsync");
 		HideRow(menu, "button_control");
+		EnsureShowFpsRow(menu);
 
 		GameObject firstVisible = null;
 		int visibleIndex = 0;
@@ -666,6 +683,67 @@ public class settings_ui : MonoBehaviour
 		if (row != null)
 		{
 			row.gameObject.SetActive(value: false);
+		}
+	}
+
+	private void EnsureShowFpsRow(Transform menu)
+	{
+		Transform existing = menu.Find("button_show_fps");
+		GameObject row;
+		Text label = null;
+		if (existing != null)
+		{
+			row = existing.gameObject;
+		}
+		else
+		{
+			Transform template = menu.Find("button_limitfps");
+			if (template == null)
+			{
+				Debug.LogWarning("[ApostateVerity] Could not find a row template for the FPS setting.");
+				return;
+			}
+			row = Object.Instantiate(template.gameObject, menu);
+			row.name = "button_show_fps";
+			if (row.transform.childCount > 0)
+			{
+				label = row.transform.GetChild(0).GetComponent<Text>();
+			}
+			if (label != null)
+			{
+				label.text = "SHOW FPS";
+			}
+		}
+		if (row.transform.childCount > 1)
+		{
+			text_show_fps = row.transform.GetChild(1).GetComponentInChildren<Text>(true);
+		}
+		if (text_show_fps == null)
+		{
+			Text[] texts = row.GetComponentsInChildren<Text>(true);
+			for (int i = 0; i < texts.Length; i++)
+			{
+				if (texts[i] != label)
+				{
+					text_show_fps = texts[i];
+					break;
+				}
+			}
+		}
+		if (text_show_fps != null)
+		{
+			text_show_fps.text = ((setting_data_set.show_fps != 0) ? "ON" : "OFF");
+		}
+		Button button = row.GetComponent<Button>();
+		if (button != null)
+		{
+			button.onClick.RemoveAllListeners();
+			int persistentCount = button.onClick.GetPersistentEventCount();
+			for (int i = 0; i < persistentCount; i++)
+			{
+				button.onClick.SetPersistentListenerState(i, UnityEventCallState.Off);
+			}
+			button.onClick.AddListener(ui_show_fps);
 		}
 	}
 

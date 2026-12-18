@@ -22,4 +22,6 @@ public class setting_data
 	public int voice;
 
 	public int language;
+
+	public int show_fps;
 }

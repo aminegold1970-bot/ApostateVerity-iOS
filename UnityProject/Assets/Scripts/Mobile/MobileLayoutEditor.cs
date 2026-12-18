@@ -30,7 +30,7 @@ public class MobileLayoutData
 /// </summary>
 public class MobileLayoutEditor : MonoBehaviour
 {
-	public const string PrefsKey = "ApostateVerity.MobileLayout.v1";
+	public const string PrefsKey = "ApostateVerity.MobileLayout.v2";
 
 	private const float MinScale = 0.6f;
 

@@ -2,8 +2,8 @@
 
 A Unity port of the Windows demo **Apostate Verity 0.1.10** by KitDaGames, targeting iPhone and iPad with a complete touch-control layer while keeping the original keyboard, mouse, and gamepad bindings.
 
-> **Status: code complete, first CI build pending.**
-> The reconstructed Unity project, touch HUD, mobile settings, iOS build script, and GitHub Actions pipeline are in place. The IPA has not yet been produced or tested on a device; the first workflow run will validate compilation, code signing setup, and the final archive. Treat any artifact from an early run as a test build.
+> **Status: CI pipeline working, device-tested.**
+> The GitHub Actions workflow compiles the Unity project, archives it unsigned, and publishes an unsigned IPA artifact. Recent builds have been installed and verified on a jailbroken iOS 16.5 device.
 
 ## Repository layout
 
@@ -27,21 +27,19 @@ Reference/                     Local-only original Windows assemblies (git-ignor
 
 ## Mobile controls
 
-On iOS the game creates a safe-area landscape HUD at runtime:
+On iOS the game creates a safe-area landscape HUD at runtime. Each control is a dark medallion with a white icon:
 
-| Control | Action |
-| --- | --- |
-| Left thumb joystick | Movement (push to the edge to crouch) |
-| `ATK` | Melee |
-| `JUMP` | Jump |
-| `DODGE` | Dodge |
-| `USE` | Interact |
-| `DEF` | Hold to defend |
-| `HEAL` | Hold to heal |
-| `MENU` | Pause / resume |
-| `NEXT` | Advance dialogue, close item information |
+| Control | Icon | Action |
+| --- | --- | --- |
+| Left thumb joystick | Ring and knob | Movement (push to the edge to crouch) |
+| Attack | Sword | Melee |
+| Jump | Jumping legs | Jump |
+| Dodge | Double chevron | Dodge |
+| Defend | Shield | Hold to defend |
+| Heal | Potion bottle | Hold to heal |
+| Menu | Three bars | Pause / resume |
 
-The HUD hides itself during pause, dialogue, item information, prayer, events, and loading screens so the original UGUI menus stay directly touchable. World interaction prompts (Save, Pick up, Talk, Enter) are tappable directly and trigger the same Interact action as the `USE` button. Desktop keyboard, mouse, and gamepad paths are unchanged.
+The HUD hides itself during pause, dialogue, item information, prayer, events, and loading screens so the original UGUI menus stay directly touchable. There is no on-screen USE button: world interaction prompts (Save, Pick up, Talk, Enter) are tappable directly and trigger the Interact action. There is no NEXT button either: while dialogue or item information is showing, tapping anywhere on the screen advances the dialogue or closes the item panel. The default button layout can be rearranged in-game from **Edit Buttons** in the pause menu; **Reset** restores the default layout. Settings includes a **Show FPS** toggle that draws a small FPS counter at the top-center of the screen. Desktop keyboard, mouse, and gamepad paths are unchanged.
 
 ## Requirements
 
@@ -51,14 +49,15 @@ The HUD hides itself during pause, dialogue, item information, prayer, events, a
 
 ## Building on GitHub Actions
 
-The workflow runs on `macos-15` (arm64, Xcode 16.4) by default instead of `macos-latest` (macOS 26 / Xcode 26), installs Unity `2022.3.62f3` with the iOS module through Unity's official CLI, activates the license, builds the Xcode project, replaces the app icon catalog, archives unsigned, and packages a `.ipa`.
+The workflow runs on `macos-26-intel` (macOS 26, Intel, Xcode 16.4) by default, installs Unity `2022.3.62f3` with the iOS module through Unity's official CLI, activates the license, builds the Xcode project, replaces the app icon catalog, archives unsigned, and packages a `.ipa`.
 
-If the `macos-15` queue is long, dispatch the workflow with the `runner` input set to another label:
+Dispatch the workflow with the `runner` input to select another runner label:
 
 | `runner` | Image |
 | --- | --- |
-| `macos-15` (default) | macOS 15, arm64 (M1), Xcode 16.4 |
+| `macos-26-intel` (default) | macOS 26, Intel |
 | `macos-15-intel` | macOS 15, Intel (4 CPU, 14 GB RAM) |
+| `macos-15` | macOS 15, arm64 (M1), Xcode 16.4 |
 | `macos-26` | macOS 26, arm64 (M1), Xcode 26 |
 | `macos-latest` | currently `macos-26` |
 
@@ -105,7 +104,7 @@ A push to `main` also triggers the workflow.
   -bundleId com.kitdagames.apostateverity \
   -bundleVersion 0.1.10 \
   -buildNumber 1 \
-  -targetOs 15.0
+  -targetOs 13.0
 ```
 
 Then archive the generated project:
@@ -157,7 +156,7 @@ This is not configured yet. The unsigned artifact is the supported output.
 | Bundle identifier | `com.kitdagames.apostateverity` | workflow input `bundle_id`, `-bundleId`, or `IOS_BUNDLE_ID` |
 | Marketing version | `0.1.10` | workflow input `version`, `-bundleVersion`, or `IOS_BUNDLE_VERSION` |
 | Build number | `1` | workflow input `build_number`, `-buildNumber`, or `IOS_BUILD_NUMBER` |
-| Minimum iOS | `15.0` | workflow env `IOS_TARGET_OS` or `-targetOs` |
+| Minimum iOS | `13.0` | workflow env `IOS_TARGET_OS` or `-targetOs` |
 
 The build script also enforces IL2CPP, ARM64, Release, low managed stripping, Metal, landscape orientation, hidden status bar, and full-screen iPad.
 

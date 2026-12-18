@@ -172,10 +172,27 @@ internal static class MobileUiStyle
 		for (int i = row.childCount - 1; i >= 0; i--)
 		{
 			Transform child = row.GetChild(i);
-			if (child.name == "Image" && child.GetComponent<Image>() != null)
+			if (child.name != "Image")
 			{
-				child.gameObject.SetActive(false);
+				continue;
 			}
+			Image childImage = child.GetComponent<Image>();
+			if (childImage == null)
+			{
+				continue;
+			}
+			if (IsTitleLogoImage(row, child, childImage))
+			{
+				// Keep the original Ci-en / Patreon logo art visible and center it
+				// together with the label inside the mobile frame.
+				childImage.preserveAspect = true;
+				childImage.color = Color.white;
+				childImage.raycastTarget = false;
+				RectTransform logoRect = child as RectTransform;
+				logoRect.anchoredPosition = new Vector2(logoRect.anchoredPosition.x + TitleLogoShift(row.name), logoRect.anchoredPosition.y);
+				continue;
+			}
+			child.gameObject.SetActive(false);
 		}
 
 		Text[] texts = row.GetComponentsInChildren<Text>(true);
@@ -197,10 +214,42 @@ internal static class MobileUiStyle
 			if (row.name != "button_language")
 			{
 				RectTransform rect = text.rectTransform;
-				rect.anchoredPosition = new Vector2(0f, 0f);
+				rect.anchoredPosition = new Vector2(TitleLogoShift(row.name), 0f);
 				rect.sizeDelta = new Vector2(200f, 30f);
 			}
 		}
+	}
+
+	private static float TitleLogoShift(string rowName)
+	{
+		if (rowName == "button_cien")
+		{
+			return 42f;
+		}
+		if (rowName == "button_patreon")
+		{
+			return 33f;
+		}
+		return 0f;
+	}
+
+	private static bool IsTitleLogoImage(Transform row, Transform child, Image image)
+	{
+		if (row.name != "button_cien" && row.name != "button_patreon")
+		{
+			return false;
+		}
+		if (image.sprite == null)
+		{
+			return false;
+		}
+		RectTransform rect = child as RectTransform;
+		if (rect == null)
+		{
+			return false;
+		}
+		Vector2 size = rect.sizeDelta;
+		return size.y > 4f && size.x < 150f;
 	}
 
 	private static RectTransform CreateRect(string name, Transform parent)

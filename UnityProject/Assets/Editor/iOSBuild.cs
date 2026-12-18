@@ -16,7 +16,7 @@ public static class iOSBuild
 	private const string DefaultBundleId = "com.kitdagames.apostateverity";
 	private const string DefaultVersion = "0.1.10";
 	private const string DefaultBuildNumber = "1";
-	private const string DefaultTargetOs = "15.0";
+	private const string DefaultTargetOs = "13.0";
 	private const string DefaultProductName = "Apostate Verity";
 
 	public static void Build()
