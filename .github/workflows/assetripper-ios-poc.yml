@@ -22,17 +22,33 @@ jobs:
           dotnet-version: 10.0.x
       - name: Clone AssetRipper CLI
         run: git clone --depth 1 https://github.com/MeikoMei16/AssetRipper-CLI.git arcli
+      - name: Patch project for iOS NativeAOT and pin .NET 10 SDK
+        run: |
+          set -e
+          cat > arcli/global.json <<'JSON'
+          {
+            "sdk": {
+              "version": "10.0.100",
+              "rollForward": "latestFeature"
+            }
+          }
+          JSON
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("arcli/src/AssetRipper.Tools.ExportRunner/AssetRipper.Tools.ExportRunner.csproj")
+          s = p.read_text()
+          s = s.replace("<Nullable>enable</Nullable>", "<Nullable>enable</Nullable>\n\t\t<PublishAot>true</PublishAot>\n\t\t<PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>\n\t\t<InvariantGlobalization>true</InvariantGlobalization>")
+          p.write_text(s)
+          print(s)
+          PY
       - name: Publish iOS arm64 NativeAOT
         run: |
           set -o pipefail
-          dotnet --info
-          dotnet publish arcli/src/AssetRipper.Tools.ExportRunner/AssetRipper.Tools.ExportRunner.csproj \
+          cd arcli
+          dotnet --version
+          dotnet publish src/AssetRipper.Tools.ExportRunner/AssetRipper.Tools.ExportRunner.csproj \
             -c Release -r ios-arm64 \
-            -p:PublishAot=true \
-            -p:PublishAotUsingRuntimePack=true \
-            -p:InvariantGlobalization=true \
-            -p:EnableCodeSigning=false \
-            -o "$PWD/publish-ios" 2>&1 | tee publish.log
+            -o "$GITHUB_WORKSPACE/publish-ios" 2>&1 | tee "$GITHUB_WORKSPACE/publish.log"
       - name: Inspect output
         if: always()
         run: |
