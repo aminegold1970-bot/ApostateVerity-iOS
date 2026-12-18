@@ -41,6 +41,46 @@ jobs:
           p.write_text(s)
           print(s)
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("arcli/vendor/assetripper/Source/AssetRipper.Import/Logging/ConsoleLogger.cs")
+          s = p.read_text()
+          start = s.index("\tpublic void Log(")
+          new_log = """\tpublic void Log(LogType type, LogCategory category, string message)
+\t{
+\t\tif (type == LogType.Info)
+\t\t{
+\t\t\tif (category == LogCategory.None)
+\t\t\t{
+\t\t\t\tConsole.WriteLine(message);
+\t\t\t}
+\t\t\telse
+\t\t\t{
+\t\t\t\tConsole.WriteLine($"{category} : {message}");
+\t\t\t}
+\t\t\treturn;
+\t\t}
+
+\t\tstring line = category == LogCategory.None ? message : $"{category} : {message}";
+\t\tif (type == LogType.Warning)
+\t\t{
+\t\t\tConsole.WriteLine($"[Warning] {line}");
+\t\t}
+\t\telse if (type == LogType.Error)
+\t\t{
+\t\t\tConsole.WriteLine($"[Error] {line}");
+\t\t}
+\t\telse
+\t\t{
+\t\t\tConsole.WriteLine(line);
+\t\t}
+\t}
+}
+"""
+          s = s[:start] + new_log
+          p.write_text(s)
+          print("patched ConsoleLogger")
+          PY
       - name: Publish iOS arm64 NativeAOT
         run: |
           set -o pipefail
