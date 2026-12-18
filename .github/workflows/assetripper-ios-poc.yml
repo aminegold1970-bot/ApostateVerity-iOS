@@ -1,0 +1,49 @@
+name: AssetRipper CLI iOS PoC
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Show runner toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Clone AssetRipper CLI
+        run: git clone --depth 1 https://github.com/MeikoMei16/AssetRipper-CLI.git arcli
+      - name: Publish iOS arm64 NativeAOT
+        run: |
+          set -o pipefail
+          dotnet --info
+          dotnet publish arcli/src/AssetRipper.Tools.ExportRunner/AssetRipper.Tools.ExportRunner.csproj \
+            -c Release -r ios-arm64 \
+            -p:PublishAot=true \
+            -p:PublishAotUsingRuntimePack=true \
+            -p:InvariantGlobalization=true \
+            -p:EnableCodeSigning=false \
+            -o "$PWD/publish-ios" 2>&1 | tee publish.log
+      - name: Inspect output
+        if: always()
+        run: |
+          ls -la publish-ios || true
+          find publish-ios -maxdepth 2 -type f -exec file {} \; || true
+          cp publish.log publish-ios/ 2>/dev/null || true
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: assetripper-ios-poc
+          path: |
+            publish-ios
+            publish.log
